@@ -394,7 +394,7 @@
         ]
       },
       {
-        "variable_class": "emolex:TimeTDL",
+        "variable_class": "emolex:TimeLdt",
         "variable_label": "Time TDL",
         "metrics": [
           {
@@ -554,8 +554,8 @@
         ]
       },
       {
-        "variable_class": "emolex:RecognitionTimePercentage",
-        "variable_label": "Recognition Time Percentage",
+        "variable_class": "emolex:ErrorLDT",
+        "variable_label": "Lexical Decision Error Percentage",
         "metrics": [
           {
             "metric": "emolex:recognitionTime",
@@ -564,7 +564,7 @@
         ]
       },
       {
-        "variable_class": "emolex:TimeTDL",
+        "variable_class": "emolex:TimeLdt",
         "variable_label": "Time TDL",
         "metrics": [
           {
@@ -815,7 +815,7 @@
     "label": "Hinojosa 2024",
     "ref": "Hinojosa, J. A., Guasch, M., Montoro, P. R., Albert, J., Fraga, I., & Ferré, P. (2024). The bright side of words: Norms for 9000 Spanish words in seven discrete positive emotions. Behavior Research Methods, 56(5), 4909-4929.",
     "url": "https://doi.org/10.3758/s13428-023-02229-8",
-    "words": 4095,
+    "words": 9000,
     "variables": [
       {
         "variable_class": "emolex:Amusement",
@@ -939,7 +939,7 @@
     "words": 4562,
     "variables": [
       {
-        "variable_class": "emolex:NamingTime",
+        "variable_class": "emolex:TimeNaming",
         "variable_label": "Naming Time",
         "metrics": [
           {

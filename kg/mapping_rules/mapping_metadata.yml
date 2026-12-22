@@ -46,9 +46,22 @@ mappings:
     s: emo-resource:lexical_entry/$(database)/$(word)
     po:
       - [a, ontolex:LexicalEntry]
-      - p: ontolex:lexicalForm
-        o:
-        - function: join(form, equal($(word),$(word)))
+      - [ontolex:evokes, emo-resource:concept/$(database)/$(word)~iri]
+      - [ontolex:lexicalForm, emo-resource:form/$(word)~iri]
+
+  concepts:
+    sources:
+      - ['words_db.csv~csv']
+    s: emo-resource:concept/$(database)/$(word)
+    po:
+      - [a, skos:Concept]
+
+  concept_exact_matches:
+    sources:
+      - ['exact_matches.csv~csv']
+    s: emo-resource:concept/$(source_database)/$(word)
+    po:
+      - [skos:exactMatch, emo-resource:concept/$(target_database)/$(word)~iri]
 
   form:
     sources:
@@ -56,5 +69,5 @@ mappings:
     s: emo-resource:form/$(word)
     po:
       - [a, ontolex:Form]
-      - [ ontolex:writenRep, $(word) ]
+      - [ ontolex:writtenRep, $(word) ]
 

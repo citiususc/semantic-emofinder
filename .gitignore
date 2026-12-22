@@ -3,7 +3,15 @@
 kg/emow-kg.nt
 tmp
 .idea
-backend/.env
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
 frontend/node_modules
 kg/knowledge-graph.nt
+kg/knowledge-graph-v1.nt
 backend/__pycache__
+**/__pycache__/
+*.pyc
+frontend/dist/
+kg/.emofinder-build-*/

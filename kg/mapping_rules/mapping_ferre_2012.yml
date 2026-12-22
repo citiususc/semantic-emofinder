@@ -15,44 +15,44 @@ mappings:
   arousal:
     sources:
     - [ferre_2012.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/ferre_2012/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/ferre_2012/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/ferre_2012']
-    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra)~iri']
     - ['rb:mean', $(activacion_m), 'xsd:float']
     - ['rb:standardDeviation', $(activacion_sd), 'xsd:float']
   concreteness:
     sources:
     - [ferre_2012.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/concreteness/ferre_2012/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/concreteness/ferre_2012/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Concreteness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/ferre_2012']
-    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra)~iri']
     - ['rb:mean', $(concrecion_m), 'xsd:float']
     - ['rb:standardDeviation', $(concrecion_sd), 'xsd:float']
   familiarity:
     sources:
     - [ferre_2012.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/familiarity/ferre_2012/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/familiarity/ferre_2012/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Familiarity']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/ferre_2012']
-    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra)~iri']
     - ['rb:mean', $(familiaridad_m), 'xsd:float']
     - ['rb:standardDeviation', $(familiaridad_sd), 'xsd:float']
   valence:
     sources:
     - [ferre_2012.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/ferre_2012/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/ferre_2012/$(palabra)
     po:
     - [ a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/ferre_2012']
-    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/ferre_2012/$(palabra)~iri']
     - ['rb:mean', $(valencia_m), 'xsd:float']
     - ['rb:standardDeviation', $(valencia_sd), 'xsd:float']

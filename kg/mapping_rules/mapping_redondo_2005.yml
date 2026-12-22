@@ -15,22 +15,22 @@ mappings:
   arousal:
     sources:
     - [redondo_2005.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/redondo_2005/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/redondo_2005/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/redondo_2005']
-    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2005/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2005/$(palabra)~iri']
     - ['rb:mean', $(activacion_m), 'xsd:float']
     - ['rb:standardDeviation', $(activacion_sd), 'xsd:float']
   valence:
     sources:
     - [redondo_2005.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/redondo_2005/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/redondo_2005/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/redondo_2005']
-    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2005/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2005/$(palabra)~iri']
     - ['rb:mean', $(valencia_m), 'xsd:float']
     - ['rb:standardDeviation', $(valencia_sd), 'xsd:float']

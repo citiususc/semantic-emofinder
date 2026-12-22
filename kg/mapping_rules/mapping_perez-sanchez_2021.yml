@@ -15,110 +15,110 @@ mappings:
   acquisitionAge:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:AcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(AoA_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(AoA_SD), 'xsd:float']
   anger:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/anger/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/anger/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Anger']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Anger_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Anger_SD), 'xsd:float']
   arousal:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Arousal_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Arousal_SD), 'xsd:float']
   concreteness:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/concreteness/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/concreteness/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Concreteness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Concreteness_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Concreteness_SD), 'xsd:float']
   disgust:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/disgust/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/disgust/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Disgust']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Disgust_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Disgust_SD), 'xsd:float']
   fear:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/fear/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/fear/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Fear']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Fear_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Fear_SD), 'xsd:float']
   happiness:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/happiness/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/happiness/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Happiness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Happiness_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Happiness_SD), 'xsd:float']
   prototypicality:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/prototypicality/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/prototypicality/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Prototypicality']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Prototypicality_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Prototypicality_SD), 'xsd:float']
   sadness:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/sadness/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/sadness/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Sadness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Sadness_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Sadness_SD), 'xsd:float']
   valence:
     sources:
     - [perez-sanchez_2021.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/perez-sanchez_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/perez-sanchez_2021/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/perez-sanchez_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/perez-sanchez_2021/$(palabra)~iri']
     - ['rb:mean', $(Valence_Mean), 'xsd:float']
     - ['rb:standardDeviation', $(Valence_SD), 'xsd:float']

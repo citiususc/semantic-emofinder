@@ -1,0 +1,22 @@
+.about { max-width: 1152px; margin: 0 auto; padding: 38px 36px 56px; font-size: 15px; line-height: 1.6; }
+.about h2, .about h3 { font-weight: 600; letter-spacing: -.02em; }
+.about h2 { font-size: 26px; }
+.about h3 { font-size: 19px; }
+.about h4, .about dt { font-weight: 600; }
+.about p, .about dd { color: #505659; }
+.about header p { margin: 8px 0 30px; max-width: 88ch; font-size: 16px; }
+.about-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr); gap: 48px; align-items: start; }
+.about-layout > section { border-top: 1px solid var(--rule-main); padding-top: 20px; }
+.about ol { list-style: decimal; margin: 18px 0 26px; padding-left: 20px; }
+.about li { margin-bottom: 20px; padding-left: 8px; }
+.about li::marker { color: var(--action); font-weight: 600; }
+.about li p { margin-top: 4px; }
+.about aside section { border-top: 1px solid var(--rule-main); padding: 20px 0; font-size: 14px; }
+.about aside section:first-child { padding: 20px 22px 24px; border-top: 2px solid var(--accent-sage); background: var(--accent-sage-soft); margin-bottom: 24px; }
+.about aside h3 { font-size: 17px; }
+.about aside p { margin: 10px 0 16px; }
+.about dt { margin-top: 12px; }
+@media (max-width: 820px) {
+  .about { padding: 24px 18px; }
+  .about-layout { grid-template-columns: 1fr; gap: 24px; }
+}

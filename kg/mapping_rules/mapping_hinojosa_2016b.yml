@@ -16,44 +16,44 @@ mappings:
   acquisitionAge:
     sources:
     - [hinojosa_2016b.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/hinojosa_2016b/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/hinojosa_2016b/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:AcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016b']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra)~iri']
     - ['rb:mean', $(edad_de_adquisicion_m), 'xsd:float']
     - ['rb:standardDeviation', $(edad_de_adquisicion_sd), 'xsd:float']
   dominance:
     sources:
     - [hinojosa_2016b.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/dominance/hinojosa_2016b/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/dominance/hinojosa_2016b/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Dominance']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016b']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra)~iri']
     - ['rb:mean', $(dominancia_m), 'xsd:float']
     - ['rb:standardDeviation', $(dominancia_sd), 'xsd:float']
   familiarity:
     sources:
     - [hinojosa_2016b.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/familiarity/hinojosa_2016b/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/familiarity/hinojosa_2016b/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Familiarity']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016b']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra)~iri']
     - ['rb:mean', $(familiaridad_m), 'xsd:float']
     - ['rb:standardDeviation', $(familiaridad_sd), 'xsd:float']
   sensoryExperience:
     sources:
     - [hinojosa_2016b.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/sensoryExperience/hinojosa_2016b/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/sensoryExperience/hinojosa_2016b/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:SensoryExperience']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016b']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016b/$(palabra)~iri']
     - ['rb:mean', $(experiencia_sensorial_m), 'xsd:float']
     - ['rb:standardDeviation', $(experiencia_sensorial_sd), 'xsd:float']

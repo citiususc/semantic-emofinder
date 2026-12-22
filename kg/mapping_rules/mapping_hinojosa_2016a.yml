@@ -15,88 +15,88 @@ mappings:
   anger:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/anger/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/anger/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Anger']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(ira_m), 'xsd:float']
     - ['rb:standardDeviation', $(ira_sd), 'xsd:float']
   arousal:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(activacion_m), 'xsd:float']
     - ['rb:standardDeviation', $(activacion_sd), 'xsd:float']
   concreteness:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/concreteness/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/concreteness/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Concreteness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(concrecion_m), 'xsd:float']
     - ['rb:standardDeviation', $(concrecion_sd), 'xsd:float']
   disgust:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/disgust/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/disgust/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Disgust']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(asco_m), 'xsd:float']
     - ['rb:standardDeviation', $(asco_sd), 'xsd:float']
   fear:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/fear/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/fear/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Fear']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(miedo_m), 'xsd:float']
     - ['rb:standardDeviation', $(miedo_sd), 'xsd:float']
   happiness:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/happiness/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/happiness/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Happiness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(alegria_m), 'xsd:float']
     - ['rb:standardDeviation', $(alegria_sd), 'xsd:float']
   sadness:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/discreteEmotionalCategory/sadness/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/discreteEmotionalCategory/sadness/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:DiscreteEmotionalCategory', 'emolex:Sadness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(tristeza_m), 'xsd:float']
     - ['rb:standardDeviation', $(tristeza_sd), 'xsd:float']
   valence:
     sources:
     - [hinojosa_2016a.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/hinojosa_2016a/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/hinojosa_2016a/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/hinojosa_2016a']
-    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/hinojosa_2016a/$(palabra)~iri']
     - ['rb:mean', $(valencia_m), 'xsd:float']
     - ['rb:standardDeviation', $(valencia_sd), 'xsd:float']
