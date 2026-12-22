@@ -1,854 +1,476 @@
-// src/App.tsx
-import React, { useState, useMemo, useEffect, ChangeEvent, FormEvent } from 'react';
-import "./Finder.css"
-import basesData from '../data/bases.json';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { apiUrl, Base, responseError, SearchResult, Variable } from '../api';
+import './Finder.css';
+import { buildCsv, compareCells, displayValue } from '../results.mjs';
+import { createSearchCache } from '../searchCache.mjs';
+import Icon from './Icon';
+import BaseInfoDialog from './BaseInfoDialog';
+import FormField from './FormField';
+import { useLanguage } from '../i18n';
 
-interface Constraint {
-  id: number;
-  measure: 'media' | 'desviacion';
-  operator: string;
-  value: string;
+interface Constraint { id: number; measure: string; operator: string; value: string }
+interface Filter { id: number; characteristic: string; constraints: Constraint[] }
+interface Search {
+  matchType: string; searchText: string; selectedBases: { id: string }[]; dynamicFilters: Filter[];
+  options: { criteriaScope: string; filtersMatch: string; groupByBase: boolean; includeUris: boolean };
+  pageSize: number;
 }
 
-interface DynamicFilter {
-  id: number;
-  characteristic: string;
-  constraints: Constraint[];
+function saveCsv(result: SearchResult, filename: string, localize: (column: SearchResult['columns'][number]) => SearchResult['columns'][number]) {
+  const blob = new Blob(['\uFEFF', buildCsv(result.columns.map(localize), result.results.bindings)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-
-interface CharacteristicGroup {
-  category: string;
-  items: string[];
-}
-
-const CHARACTERISTIC_GROUPS: CharacteristicGroup[] = [
-  {
-    category: 'EmotionalDimension',
-    items: ['Dominance', 'Arousal', 'Valence', 'Prototipicality', 'Interoception', 'Feeling', 'Evaluation']
-  },
-  {
-    category: 'DiscreteEmotionalCategory',
-    items: ['Disgust', 'Sadness', 'Happiness', 'Anger', 'Fear', 'Awe', 'Relief', 'Amusement', 'Excitement', 'Pleasure', 'Contentment', 'Serenity']
-  },
-  {
-    category: 'RecognitionTime',
-    items: ['TimeTDL', 'TimeNaming', 'RecognitionTimePercentage']
-  },
-  {
-    category: 'SubjectiveDimension',
-    items: ['AcquisitionAge', 'SensoryExperience', 'Concreteness', 'Imageability', 'ContextualAvailability', 'Familiarity', 'Iconicity', 'Thought', 'SocialInteraction', 'BodyExpression', 'Morality', 'Action']
-  },
-  {
-    category: 'ObjectiveEstimation',
-    items: ['ObjectiveAcquisitionAge']
-  }
-  // Agrega o ajusta categorías según tu ontología
-];
-
-const RECOGNITION_TIME_ITEMS = CHARACTERISTIC_GROUPS.find(group => group.category === 'RecognitionTime')?.items || [];
-
-
-function Finder() {
-  // Text filters state
-  const [matchType, setMatchType] = useState<'startsWith' | 'endsWith' | 'contains' | 'exact' | 'words'>('startsWith');
-  const [searchText, setSearchText] = useState('');
-  const [sparqlResult, setSparqlResult] = useState<any>(null);
-
-  const [optionsModal, setOptionsModal] = useState(false);
-  const [includeUris, setIncludeUris] = useState(false);
-  const [groupByBase, setGroupByBase] = useState(true);
-  // Nuevo estado para el alcance de los criterios
-  const [criteriaScope, setCriteriaScope] = useState<'all' | 'any'>('any');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-    const [sortColumn, setSortColumn] = useState<string | null>('palabra');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-
-  // Helper to download SPARQL results as CSV
-  const downloadCsv = () => {
-    if (!sparqlResult?.head?.vars || !sparqlResult?.results?.bindings) return;
-    const headers = sparqlResult.head.vars;
-    const rows = sparqlResult.results.bindings.map((row: any) =>
-      headers.map((h: string) => row[h]?.value ?? '')
-    );
-    const csvContent =
-      [headers, ...rows]
-        .map(r => r.map((cell: any) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'results.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  // Dynamic characteristic filters state
-  const [dynamicFilters, setDynamicFilters] = useState<DynamicFilter[]>([
-    { id: 1, characteristic: '', constraints: [{ id: 1, measure: 'media', operator: '', value: '' }] },
-  ]);
-
-  // Bases state
+export default function Finder() {
+  const { language, t, term, errorText, column: translateColumn } = useLanguage();
+  const datasetList = useRef<HTMLUListElement>(null);
+  const tableWrap = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [showBaseDetails, setShowBaseDetails] = useState(true);
+  const [bases, setBases] = useState<Base[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedBases, setSelectedBases] = useState<string[]>([]);
-
-  const [hiddenFilters, setHiddenFilters] = useState<number[]>([]);
-
-  // State for displaying validation messages on constraint values
-  const [valueErrors, setValueErrors] = useState<Record<string, string>>({});
-
-  // Modal state for base info
+  const [matchType, setMatchType] = useState('startsWith');
+  const [searchText, setSearchText] = useState('');
+  const [filters, setFilters] = useState<Filter[]>([]);
+  const [criteriaScope, setCriteriaScope] = useState('any');
+  const [filtersMatch, setFiltersMatch] = useState('all');
+  const [groupByBase, setGroupByBase] = useState(true);
+  const [includeUris, setIncludeUris] = useState(false);
+  const [pageSize, setPageSize] = useState(50);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [submitted, setSubmitted] = useState<Search | null>(null);
   const [infoModal, setInfoModal] = useState<string | null>(null);
+  const [sortColumn, setSortColumn] = useState('word');
+  const [sortDirection, setSortDirection] = useState(1);
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const exportController = useRef<AbortController | null>(null);
+  const cache = useRef<ReturnType<typeof createSearchCache> | null>(null);
+  const requestController = useRef<AbortController | null>(null);
 
-  const toggleHideFilter = (id: number) => {
-    setHiddenFilters(prev =>
-      prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
-    );
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    setCatalogLoading(true); setCatalogError('');
+    fetch(apiUrl('catalog'), { signal: controller.signal })
+      .then(async r => { if (!r.ok) throw new Error(await responseError(r)); return r.json(); })
+      .then(setBases)
+      .catch(e => { if (e.name !== 'AbortError') setCatalogError('errors.catalog'); })
+      .finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
+    return () => controller.abort();
+  }, [catalogAttempt]);
+  useEffect(() => () => { requestController.current?.abort(); exportController.current?.abort(); cache.current?.dispose(); }, []);
+  useEffect(() => {
+    if (!infoModal) return;
+    const listener = (e: KeyboardEvent) => { if (e.key === 'Escape') setInfoModal(null); };
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, [infoModal]);
 
-  // Handlers for text filters
-  const handleSearchTextChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setSearchText(e.target.value);
-  };
+  const availableVariables = useMemo(() => {
+    const variables = new Map<string, Variable>();
+    bases.filter(b => selectedBases.includes(b.id)).forEach(base => base.variables.forEach(v => {
+      const existing = variables.get(v.variable_class);
+      if (!existing) variables.set(v.variable_class, { ...v, metrics: [...v.metrics] });
+      else v.metrics.forEach(m => { if (!existing.metrics.some(x => x.metric === m.metric)) existing.metrics.push(m); });
+    }));
+    return [...variables.values()];
+  }, [bases, selectedBases]);
+  const payload: Search = { matchType, searchText, selectedBases: selectedBases.map(id => ({ id })),
+    dynamicFilters: filters.filter(f => f.characteristic || f.constraints.some(c => c.operator || c.value)),
+    options: { criteriaScope, filtersMatch, groupByBase, includeUris }, pageSize };
+  const dirty = submitted !== null && JSON.stringify(payload) !== JSON.stringify(submitted);
+  const displayColumns = useMemo(() => result?.columns.map(translateColumn) || [], [result, translateColumn]);
+  const summary = useMemo(() => {
+    if (!submitted) return '';
+    const parts = [bases.filter(b => submitted.selectedBases.some(s => s.id === b.id)).map(b => b.label).join(', ')];
+    if (submitted.searchText) parts.push(t('summary.text', { text: submitted.searchText }));
+    if (submitted.dynamicFilters.some(f => f.characteristic)) {
+      for (const filter of submitted.dynamicFilters) {
+        const variable = bases.flatMap(b => b.variables).find(v => v.variable_class === filter.characteristic);
+        if (!variable) continue;
+        const conditions = filter.constraints.filter(c => c.operator).map(c => {
+          const metric = variable.metrics.find(m => m.metric === c.measure);
+          return [metric ? term(metric.metric_label) : c.measure, c.operator, c.value].join(' ');
+        });
+        parts.push([term(variable.variable_label), ...conditions].join(' · '));
+      }
+      parts.push(t(submitted.options.filtersMatch === 'all' ? 'summary.all' : 'summary.any'));
+      parts.push(t(submitted.options.criteriaScope === 'all' ? 'summary.scopeAll' : 'summary.scopeAny'));
+    }
+    return parts.join('\n');
+  }, [submitted, bases, t, term]);
+  const sortedRows = useMemo(() => {
+    if (!result) return [];
+    const column = result.columns.find(c => c.key === sortColumn);
+    return [...result.results.bindings].sort((a, b) => sortDirection * compareCells(a[sortColumn], b[sortColumn], Boolean(column?.numeric), language));
+  }, [result, sortColumn, sortDirection, language]);
 
-  const handleMatchTypeChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    setMatchType(e.target.value as 'startsWith' | 'endsWith' | 'contains' | 'exact' | 'words');
-  };
+  const updateFilter = (id: number, patch: Partial<Filter>) => setFilters(prev => prev.map(f => f.id === id ? { ...f, ...patch } : f));
+  const updateConstraint = (id: number, cid: number, patch: Partial<Constraint>) => setFilters(prev => prev.map(f => f.id === id ? {
+    ...f, constraints: f.constraints.map(c => c.id === cid ? { ...c, ...patch } : c),
+  } : f));
+  const addConstraint = (filter: Filter) => updateFilter(filter.id, { constraints: [...filter.constraints, {
+    id: Math.max(0, ...filter.constraints.map(c => c.id)) + 1,
+    measure: availableVariables.find(v => v.variable_class === filter.characteristic)?.metrics[0]?.metric || '', operator: '', value: '',
+  }] });
 
-  // Handlers for dynamic filters
-  const addFilter = () => {
-    const newId = dynamicFilters.length > 0 ? Math.max(...dynamicFilters.map(f => f.id)) + 1 : 1;
-    setDynamicFilters([
-      ...dynamicFilters,
-      { id: newId, characteristic: '', constraints: [{ id: 1, measure: 'media', operator: '', value: '' }] },
-    ]);
-  };
-
-  const removeFilter = (id: number) => {
-    setDynamicFilters(dynamicFilters.filter(f => f.id !== id));
-  };
-
-  const updateFilterField = (id: number, field: 'characteristic', value: string) => {
-    setDynamicFilters(prev =>
-      prev.map(f => {
-        if (f.id !== id) return f;
-        // Reset each constraint's measure to first metric of new characteristic
-        const varInfo = availableVariables.find(v => v.variable_class === value);
-        const defaultMetric = varInfo?.metrics?.[0]?.metric || '';
-        return {
-          ...f,
-          characteristic: value,
-          constraints: f.constraints.map(c => ({ ...c, measure: defaultMetric }))
-        };
-      })
-    );
-  };
-
-  const updateConstraintField = (
-    filterId: number,
-    constraintId: number,
-    field: keyof Omit<Constraint, 'id'>,
-    value: string
-  ) => {
-    setDynamicFilters(prev =>
-      prev.map(f => {
-        if (f.id !== filterId) return f;
-        return {
-          ...f,
-          constraints: f.constraints.map(c =>
-            c.id === constraintId ? { ...c, [field]: value } : c
-          ),
-        };
-      })
-    );
-  };
-
-  const addConstraint = (filterId: number) => {
-    setDynamicFilters(prev =>
-      prev.map(f => {
-        if (f.id !== filterId) return f;
-        const newId = f.constraints.length > 0 ? Math.max(...f.constraints.map(c => c.id)) + 1 : 1;
-        return {
-          ...f,
-          constraints: [
-            ...f.constraints,
-            // Default to first metric of selected characteristic, or empty
-            (() => {
-              const varInfo = availableVariables.find(v => v.variable_class === f.characteristic);
-              const defaultMetric = varInfo?.metrics?.[0]?.metric || '';
-              return { id: newId, measure: defaultMetric, operator: '', value: '' };
-            })(),
-          ],
-        };
-      })
-    );
-  };
-
-  const removeConstraint = (filterId: number, constraintId: number) => {
-    setDynamicFilters(prev =>
-      prev.map(f => {
-        if (f.id !== filterId) return f;
-        return {
-          ...f,
-          constraints: f.constraints.filter(c => c.id !== constraintId),
-        };
-      })
-    );
-  };
-
-  // Handlers for bases and method
-  const toggleBase = (base: string) => {
-    setSelectedBases(prev => {
-      if (prev.includes(base)) {
-        return prev.filter(b => b !== base);
-      } else {
-        return [...prev, base];
+  function validate(search: Search) {
+    if (!search.selectedBases.length) return 'errors.chooseBase';
+    if (search.matchType === 'words' && !search.searchText.split(',').some(w => w.trim())) return 'errors.words';
+    for (const f of search.dynamicFilters) {
+      const variable = availableVariables.find(v => v.variable_class === f.characteristic);
+      if (!variable) return 'errors.characteristicUnavailable';
+      for (const c of f.constraints) {
+        if (!variable.metrics.some(m => m.metric === c.measure)) return 'errors.measure';
+        if (Boolean(c.operator) !== (c.value.trim() !== '')) return 'errors.condition';
+        if (c.value !== '' && !Number.isFinite(Number(c.value))) return 'errors.finite';
+      }
+    }
+    return '';
+  }
+  async function fetchPage(search: Search, page: number, signal?: AbortSignal): Promise<SearchResult> {
+    const response = await fetch(apiUrl('sparql-query'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...search, page }), signal,
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return response.json();
+  }
+  async function runSearch(search: Search, page = 1, fresh = false) {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
+    const next = fresh ? createSearchCache((index, size, signal) =>
+      fetchPage({ ...search, pageSize: size }, index, signal)) : cache.current;
+    if (!next) return;
+    if (fresh) controller.signal.addEventListener('abort', next.dispose, { once: true });
+    setIsLoading(true); setError('');
+    try {
+      const data = await next.page(page, search.pageSize, controller.signal);
+      if (controller.signal.aborted) return;
+      if (fresh) {
+        cache.current?.dispose();
+        cache.current = next;
+        setSortColumn('word'); setSortDirection(1);
+      }
+      tableWrap.current?.scrollTo({ top: 0, ...(fresh ? { left: 0 } : {}) });
+      setSubmitted(search); setResult(data);
+    } catch (e) {
+      if (fresh) next.dispose();
+      if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'errors.connection');
+    } finally {
+      if (requestController.current === controller) {
+        requestController.current = null;
+        setIsLoading(false);
+      }
+    }
+  }
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault(); const validation = validate(payload);
+    if (validation) { setError(validation); return; }
+    exportController.current?.abort();
+    void runSearch(payload, 1, true);
+  }
+  async function exportAll() {
+    const active = cache.current;
+    if (!active || exportProgress !== null) return;
+    const controller = new AbortController(); exportController.current = controller;
+    const cancel = () => {
+      if (exportController.current === controller) {
+        exportController.current = null;
+        setExportProgress(null);
+      }
+    };
+    controller.signal.addEventListener('abort', cancel, { once: true });
+    setExportProgress(0); setError('');
+    const columns = new Map<string, SearchResult['columns'][number]>();
+    const rows: SearchResult['results']['bindings'] = [];
+    try {
+      for (let page = 1; ; page++) {
+        const data = await active.batch(page);
+        if (controller.signal.aborted) return;
+        data.columns.forEach(c => columns.set(c.key, c)); rows.push(...data.results.bindings);
+        setExportProgress(rows.length);
+        if (!data.meta.hasMore) break;
+      }
+      saveCsv({ columns: [...columns.values()], results: { bindings: rows } } as SearchResult, 'emofinder-results.csv', translateColumn);
+    } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'errors.export'); }
+    finally { cancel(); }
+  }
+  function changePageSize(size: number) {
+    setPageSize(size);
+    if (!submitted || !result) return;
+    const start = (result.meta.page - 1) * submitted.pageSize;
+    const updated = { ...submitted, pageSize: size };
+    void runSearch(updated, Math.floor(start / size) + 1);
+  }
+  function resetSearch() {
+    requestController.current?.abort(); exportController.current?.abort();
+    cache.current?.dispose(); cache.current = null;
+    setSearchText(''); setSelectedBases([]); setFilters([]); setMatchType('startsWith');
+    setCriteriaScope('any'); setFiltersMatch('all'); setGroupByBase(true); setIncludeUris(false);
+    setSubmitted(null); setResult(null); setError(''); setIsLoading(false);
+    setPageSize(50);
+    datasetList.current?.scrollTo(0, 0);
+    searchInput.current?.focus();
+  }
+  function runExample(match: string, text: string, ids: string[], characteristic: string, threshold = '') {
+    const example: Search = {
+      matchType: match, searchText: text, selectedBases: ids.map(id => ({ id })),
+      dynamicFilters: [{ id: 1, characteristic, constraints: [
+        { id: 1, measure: 'rb:mean', operator: threshold ? '>' : '', value: threshold },
+      ] }],
+      options: { criteriaScope: 'any', filtersMatch: 'all', groupByBase: true, includeUris: false },
+      pageSize,
+    };
+    setSelectedBases(ids); setMatchType(match); setSearchText(text); setFilters(example.dynamicFilters);
+    setCriteriaScope('any'); setFiltersMatch('all'); setGroupByBase(true); setIncludeUris(false);
+    requestAnimationFrame(() => {
+      const first = datasetList.current?.querySelector<HTMLElement>('.is-selected');
+      if (first && datasetList.current) {
+        datasetList.current.scrollTop += first.getBoundingClientRect().top - datasetList.current.getBoundingClientRect().top;
       }
     });
-  };
-
-  const selectAllBases = () => {
-    const allIds = (basesData as { id: string }[]).map(b => b.id);
-    if (selectedBases.length === allIds.length) {
-      setSelectedBases([]);
-    } else {
-      setSelectedBases(allIds);
-    }
-  };
-
-  const [toast, setToast] = useState<string | null>(null);
+    void runSearch(example, 1, true);
+  }
+  const examples = [
+    { title: t('example.prefix'), source: 'Redondo 2007',
+      run: () => runExample('startsWith', 'am', ['redondo_2007'], 'emolex:Valence') },
+    { title: t('example.compare'), source: 'Redondo 2007 · Stadthagen-Gonzalez 2017',
+      run: () => runExample('words', 'amor, miedo, paz', ['redondo_2007', 'stadthagen_gonzalez_2017'], 'emolex:Arousal') },
+    { title: t('example.filter'), source: 'Alonso 2015',
+      run: () => runExample('startsWith', '', ['alonso_2015'], 'emolex:AcquisitionAge', '8') },
+  ];
+  const infoBase = bases.find(b => b.id === infoModal);
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 2000);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
-  // Compute available variables from selected bases, deduplicated by variable_label
-  const availableVariables = useMemo(() => {
-    const varsList: any[] = [];
-    const seenLabels = new Set<string>();
-    (basesData as any[])
-      .filter(b => selectedBases.includes(b.id))
-      .forEach(b => {
-        (b.variables || []).forEach((v: any) => {
-          if (!seenLabels.has(v.variable_label)) {
-            seenLabels.add(v.variable_label);
-            varsList.push(v);
-          }
-        });
-      });
-    return varsList;
-  }, [selectedBases]);
-
-  // Handle form submission
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
-
-        // Construir los objetos de las bases seleccionadas
-        const selectedBaseObjects = (basesData as any[])
-            .filter(b => selectedBases.includes(b.id))
-            .map(b => ({ id: b.id, label: b.label }));
-
-        // 🔍 Enriquecer los filtros dinámicos con todas las métricas si no hay filtros definidos
-        const enrichedFilters = dynamicFilters.map(filter => {
-            const characteristic = filter.characteristic;
-            const baseVars = (basesData as any[])
-                .filter(b => selectedBases.includes(b.id))
-                .flatMap(b => b.variables || []);
-            const varInfo = baseVars.find(v => v.variable_class === characteristic);
-
-            // Si no hay restricciones activas → añadir todas las métricas posibles
-            const hasActiveConstraints = filter.constraints.some(
-                c => c.operator && c.value !== ''
-            );
-
-            const constraints = hasActiveConstraints
-                ? filter.constraints
-                : (varInfo?.metrics || []).map((m: any, idx: number) => ({
-                    id: idx + 1,
-                    measure: m.metric,
-                    operator: '',
-                    value: ''
-                }));
-
-            return { ...filter, constraints };
-        });
-
-        const payload = {
-            matchType,
-            searchText,
-            dynamicFilters: enrichedFilters,
-            selectedBases: selectedBaseObjects,
-            options: {
-                criteriaScope,
-                groupByBase,
-                includeUris,
-            },
-        };
-
-        try {
-            setIsLoading(true);
-            setError(null);
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/sparql-query`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
-
-            if (!response.ok) {
-                console.error('Error en la petición:', response.statusText);
-                setError('Error al ejecutar la consulta. Inténtalo de nuevo más tarde.');
-                return;
-            }
-
-            const result = await response.json();
-            if (!result.results || result.results.bindings.length === 0) {
-                setError('No se encontraron resultados para los filtros seleccionados.');
-                setSparqlResult(null);
-            } else {
-                setSparqlResult(result);
-            }
-        } catch (error) {
-            console.error('Error de conexión con el backend:', error);
-            setError('Error de conexión con el servidor.');
-        } finally {
-            setIsLoading(false);
-        }
+    const focusSearch = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && searchInput.current?.getClientRects().length) {
+        event.preventDefault();
+        searchInput.current.focus();
+      }
     };
-  return (
-    <div className="app-container">
-      <form onSubmit={handleSubmit} className="form-container">
-        <div className="card filter-card">
-          <h2 className="section-title">Filtros de búsqueda</h2>
-          <div className="search-row">
-            <div className="search-row-inner">
-              <div className="field-group type-group">
-                <label className="label">Tipo de búsqueda:</label>
-                <select value={matchType} onChange={handleMatchTypeChange} className="input">
-                  <option value="startsWith">Empieza por</option>
-                  <option value="endsWith">Termina en</option>
-                  <option value="contains">Contiene</option>
-                  <option value="exact">Palabra exacta</option>
-                  <option value="words">Lista Palabras</option>
-                </select>
-              </div>
-              <div className="field-group text-group">
-                <label className="label">Cadena/Palabra(s):</label>
-                <input
-                  type="text"
-                  value={searchText}
-                  onChange={handleSearchTextChange}
-                  className="input"
-                  placeholder={
-                    matchType === 'startsWith'
-                      ? 'Letras iniciales'
-                      : matchType === 'endsWith'
-                      ? 'Letras finales'
-                      : matchType === 'contains'
-                      ? 'Letras intermedias'
-                      : matchType === 'words'
-                      ? 'Palabras separadas por coma'
-                      : 'Palabra'
-                  }
-                />
-              </div>
-            </div>
+    document.addEventListener('keydown', focusSearch);
+    return () => document.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  function renderConstraint(filter: Filter, constraint: Constraint, variable?: Variable) {
+    return <div key={constraint.id} className="constraint-row">
+      <FormField label={t('common.measure')}>
+        <select className="select-input" value={constraint.measure} onChange={e => updateConstraint(filter.id, constraint.id, { measure: e.target.value })}>
+          <option value="">{t('common.select')}</option>
+          {variable?.metrics.map(metric => <option key={metric.metric} value={metric.metric}>{term(metric.metric_label)}</option>)}
+        </select>
+      </FormField>
+      <FormField label={t('finder.operator')}>
+        <select className="select-input is-operator" value={constraint.operator} onChange={e => updateConstraint(filter.id, constraint.id, { operator: e.target.value })}>
+          <option value="">{t('finder.noCondition')}</option>
+          {['>', '>=', '<', '<=', '=', '!='].map(operator => <option key={operator}>{operator}</option>)}
+        </select>
+      </FormField>
+      <FormField label={t('finder.value')}>
+        <input className="num-input" type="number" step="any" value={constraint.value} onChange={e => updateConstraint(filter.id, constraint.id, { value: e.target.value })} />
+      </FormField>
+      <button type="button" className="remove-constraint-button" aria-label={t('finder.removeCondition')}
+        onClick={() => updateFilter(filter.id, { constraints: filter.constraints.filter(item => item.id !== constraint.id) })}><Icon name="close" /></button>
+    </div>;
+  }
+
+
+  return <>
+    <div className="workspace">
+      <form className="control-rail" onSubmit={handleSubmit} aria-label={t('finder.title')}>
+        <h2 className="sr-only">{t('finder.title')}</h2>
+        <section className="query-block">
+          <div className="query-label">
+            <label className="field-label" htmlFor="word-query">{t('finder.text')}</label>
+            <button type="button" className="reset-link" onClick={resetSearch}>{t('finder.reset')}</button>
           </div>
-
-          {dynamicFilters.map((filter) =>
-            hiddenFilters.includes(filter.id) ? (
-              <div key={filter.id} className="hidden-filter">
-                <span>
-                  Filtro {filter.id}
-                  {filter.characteristic && (() => {
-                    const varObj = availableVariables.find(v => v.variable === filter.characteristic);
-                    return varObj ? ` (${varObj.variable_label})` : '';
-                  })()}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => toggleHideFilter(filter.id)}
-                  className="filter-buttons hide-filter"
-                >
-                  Mostrar
-                </button>
-              </div>
-            ) : (
-              <div key={filter.id} className="expanded-filter">
-                <div className="filter-header">
-                  <strong>Filtro {filter.id}</strong>
-                  <div className="filter-buttons">
-                    <button
-                      type="button"
-                      onClick={() => removeFilter(filter.id)}
-                      className="remove-filter"
-                    >
-                      Eliminar filtro
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleHideFilter(filter.id)}
-                      className="hide-filter"
-                    >
-                      Ocultar
-                    </button>
-                  </div>
-                </div>
-
-                <div className="characteristic-group">
-                  <label className="label">Característica:</label>
-                  <select
-                    value={filter.characteristic}
-                    onChange={(e) => updateFilterField(filter.id, 'characteristic', e.target.value)}
-                    className="input characteristic-select"
-                  >
-                    <option value="">Seleccionar</option>
-                      {availableVariables.map(v => {
-                          // Tomamos la primera métrica (normalmente "rb:mean") para mostrar su rango
-                          const mainMetric = v.metrics?.[0];
-                          const range =
-                              mainMetric?.min !== undefined && mainMetric?.max !== undefined
-                                  ? ` (${mainMetric.min}–${mainMetric.max})`
-                                  : '';
-                          return (
-                              <option key={v.variable_class} value={v.variable_class}>
-                                  {v.variable_label}{range}
-                              </option>
-                          );
-                      })}
-                  </select>
-                </div>
-
-                {filter.constraints.map((constraint) => (
-                  <div key={constraint.id} className="constraint-row">
-                    <div className="constraint-field">
-                      <label className="label">Medida:</label>
-                      {RECOGNITION_TIME_ITEMS.includes(filter.characteristic.replace('emolex:', '')) ? (
-                        <select disabled value="recognitionTime" className="input disabled-select">
-                          <option value="recognitionTime">Recognition Time</option>
-                        </select>
-                      ) : (
-                        (() => {
-                          const varInfo = availableVariables.find(v => v.variable_class === filter.characteristic);
-                          return (
-                            <select
-                              value={constraint.measure}
-                              onChange={(e) =>
-                                updateConstraintField(filter.id, constraint.id, 'measure', e.target.value)
-                              }
-                              className="input"
-                            >
-                              <option value="">Seleccionar</option>
-                              {varInfo?.metrics.map((m: any) => (
-                                <option key={m.metric} value={m.metric}>
-                                  {m.metric_label}
-                                </option>
-                              ))}
-                            </select>
-                          );
-                        })()
-                      )}
-                    </div>
-                    <div className="constraint-field">
-                      <label className="label">Operador:</label>
-                      <select
-                        value={constraint.operator}
-                        onChange={(e) =>
-                          updateConstraintField(filter.id, constraint.id, 'operator', e.target.value)
-                        }
-                        className="input"
-                      >
-                        <option value="">Seleccionar</option>
-                        <option value=">">&gt;</option>
-                        <option value=">=">&gt;=</option>
-                        <option value="<">&lt;</option>
-                        <option value="<=">&lt;=</option>
-                        <option value="=">=</option>
-                      </select>
-                    </div>
-                    <div className="constraint-field value-field">
-                      <label className="label">Valor:</label>
-                      {(() => {
-                        const varInfo = availableVariables.find(v => v.variable_class === filter.characteristic);
-                        // Nuevo handleBlur que recibe el evento
-                        const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-                          const input = e.target;
-                          if (varInfo) {
-                            const metricObj = varInfo.metrics.find((m: any) => m.metric === constraint.measure);
-                            const min = metricObj?.min;
-                            const max = metricObj?.max;
-                            const num = parseFloat(input.value);
-                            if (!isNaN(num)) {
-                              let clamped = num;
-                              if (max !== undefined && num > max) clamped = max;
-                              if (min !== undefined && num < min) clamped = min;
-                              if (clamped !== num) {
-                                updateConstraintField(filter.id, constraint.id, 'value', clamped.toString());
-                              }
-                              if (num > (max ?? Infinity)) {
-                                input.setCustomValidity(`El valor debe ser ≤ ${max}`);
-                              } else if (num < (min ?? -Infinity)) {
-                                input.setCustomValidity(`El valor debe ser ≥ ${min}`);
-                              } else {
-                                input.setCustomValidity('');
-                              }
-                              input.reportValidity();
-                            }
-                          }
-                        };
-                        return (
-                          <div className="input-wrapper">
-                            <input
-                              type="number"
-                              step="any"
-                              value={constraint.value}
-                              onChange={e => updateConstraintField(filter.id, constraint.id, 'value', e.target.value)}
-                              onBlur={handleBlur}
-                              className="input"
-                              placeholder="Valor"
-                              {...(varInfo
-                                ? {
-                                    min: varInfo.metrics.find((m: any) => m.metric === constraint.measure)?.min,
-                                    max: varInfo.metrics.find((m: any) => m.metric === constraint.measure)?.max,
-                                  }
-                                : {})}
-                            />
-                          </div>
-                        );
-                      })()}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeConstraint(filter.id, constraint.id)}
-                      className="remove-constraint-button"
-                    >
-                      -
-                    </button>
-                  </div>
-                ))}
-                <button type="button" onClick={() => addConstraint(filter.id)} className="circle-button">
-                  +
-                </button>
-              </div>
-            )
-          )}
-
-          <button type="button" onClick={addFilter} className="circle-button">
-            +
+          <div className="query-input-wrap">
+            <input id="word-query" ref={searchInput} className="query-input" value={searchText} maxLength={2000}
+              aria-keyshortcuts="Meta+K Control+K"
+              onChange={e => setSearchText(e.target.value)}
+              placeholder={t(matchType === 'words' ? 'finder.wordsPlaceholder' : 'finder.textPlaceholder')} />
+            <span className="kbd-hint" aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</span>
+          </div>
+          <div className="match-row" role="group" aria-label={t('finder.matchType')}>
+            {(['contains', 'startsWith', 'endsWith', 'exact', 'words'] as const).map(mode =>
+              <button key={mode} type="button" className={'match-btn' + (matchType === mode ? ' is-active' : '')}
+                aria-pressed={matchType === mode} onClick={() => setMatchType(mode)}>{t({ contains: 'finder.contains', startsWith: 'finder.startsWith', endsWith: 'finder.endsWith', exact: 'finder.exact', words: 'finder.words' }[mode])}</button>)}
+          </div>
+          <button className="search-btn" disabled={isLoading || catalogLoading || !bases.length} type="submit">
+            <Icon name="search" />{t(isLoading ? 'finder.searching' : 'finder.search')}
           </button>
+          {isLoading && <button type="button" className="reset-link cancel-action" onClick={() => {
+            requestController.current?.abort(); setIsLoading(false);
+          }}>{t('finder.cancelSearch')}</button>}
+          {error && <p role="alert" className="error-message">{errorText(error)}</p>}
+        </section>
 
-            <div className="button-group">
-                {/* Botón principal de búsqueda */}
-                <button
-                    type="submit"
-                    className="button-primary main-button"
-                    disabled={isLoading}
-                >
-                    {isLoading ? (
-                        <>
-                            <span className="spinner"></span> Buscando...
-                        </>
-                    ) : (
-                        "Buscar"
-                    )}
-                </button>
-
-                {/* Botón de opciones */}
-                <button
-                    type="button"
-                    className="button-secondary options-button"
-                    onClick={() => setOptionsModal(true)}
-                >
-                    Opciones
-                </button>
-
-                {/* Modal de opciones */}
-                {optionsModal && (
-                  <div className="modal-overlay" onClick={() => setOptionsModal(false)}>
-                    <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-                      <h3 className="modal-title">Opciones de búsqueda</h3>
-
-                      {/* Primera sección: cumplimiento de criterios */}
-                      <div className="modal-section">
-                        <p><strong>En caso de que una variable esté en varias bases, cumplir su criterio de búsqueda:</strong></p>
-                        <label>
-                          <input
-                            type="radio"
-                            name="criteriaScope"
-                            value="all"
-                            checked={criteriaScope === 'all'}
-                            onChange={() => setCriteriaScope('all')}
-                          />{' '}
-                          en todas las bases
-                        </label>
-                        <br />
-                        <label>
-                          <input
-                            type="radio"
-                            name="criteriaScope"
-                            value="any"
-                            checked={criteriaScope === 'any'}
-                            onChange={() => setCriteriaScope('any')}
-                          />{' '}
-                          en al menos una base
-                        </label>
-                      </div>
-
-                      {/* Segunda sección: opciones de resultados */}
-                      <div className="modal-section" style={{ marginTop: '20px' }}>
-                        <p><strong>En los resultados:</strong></p>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={groupByBase}
-                            onChange={() => setGroupByBase((prev) => !prev)}
-                          />{' '}
-                           Agrupar palabras
-                        </label>
-                        <br />
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={includeUris}
-                            onChange={() => setIncludeUris((prev) => !prev)}
-                          />{' '}
-                          Añadir URIs a los resultados
-                        </label>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setOptionsModal(false)}
-                        className="button-primary"
-                        style={{ marginTop: '20px' }}
-                      >
-                        Cerrar
-                      </button>
-                    </div>
-                  </div>
-                )}
-            </div>
-        </div>
-
-        <div className="base-card-container">
-          <div className="base-card-header">
-            <h2 className="section-title">Bases de palabras</h2>
-            <button type="button" onClick={selectAllBases} className="select-all-button">
-              {selectedBases.length === ((basesData as { id: string }[]).length) ? 'Deseleccionar todas' : 'Seleccionar todas'}
-            </button>
-          </div>
-          <div className="base-list-container">
-            {(basesData as { id: string; label: string }[]).map((b) => (
-              <div key={b.id} className="base-item">
-                <label className="label base-label">
-                  <input
-                    type="checkbox"
-                    checked={selectedBases.includes(b.id)}
-                    onChange={() => toggleBase(b.id)}
-                    className="base-checkbox"
-                  />
-                  {b.label}
-                </label>
-                <button type="button" onClick={() => setInfoModal(b.id)} className="info-button">
-                  i
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </form>
-    {error && (
-        <div className="error-message">
-            {error}
-        </div>
-    )}
-      {sparqlResult?.head && sparqlResult?.results && (() => {
-        // Filtrar columnas: quitar "annotation" y "lexicon"
-        const allVars: string[] = sparqlResult.head.vars;
-        const filteredVars = allVars.filter(v =>
-              v !== "annotation" &&
-              v !== "lexicon" &&
-              !v.endsWith("_annotation") &&
-              !v.endsWith("_lexicon")
-          );
-        return (
-          <div className="results-section">
-            <div className="results-header">
-              <h2 className="section-title">Resultados</h2>
-              <button
-                type="button"
-                onClick={downloadCsv}
-                className="download-button"
-              >
-                Descargar CSV
+        <details className="disclosure" open>
+          <summary className="disclosure-trigger">
+            <span className="disclosure-title-wrap"><span className="disclosure-title">{t('bases.title')}</span>
+              <span className="count-badge">{t('bases.selected', { count: selectedBases.length, total: bases.length })}</span>
+            </span><span className="disclosure-triangle" aria-hidden="true" />
+          </summary>
+          <div className="disclosure-panel">
+            <p className="panel-hint">{t('finder.chooseBases')}</p>
+            <div className="base-tools">
+              <button type="button" className="reset-link" disabled={!bases.length} onClick={() => setSelectedBases(selectedBases.length === bases.length ? [] : bases.map(base => base.id))}>
+                {t(selectedBases.length === bases.length && bases.length ? 'bases.deselectAll' : 'bases.selectAll')}
               </button>
+              <button type="button" className="reset-link" disabled={!bases.length} aria-expanded={showBaseDetails} aria-controls="dataset-list"
+                onClick={() => setShowBaseDetails(!showBaseDetails)}>{t(showBaseDetails ? 'bases.hideCharacteristics' : 'bases.showCharacteristics')}</button>
             </div>
-            <div className="results-table-container">
-                <table className="results-table">
-                    <thead>
-                    <tr>
-                        {filteredVars.map((v: string) => (
-                            <th
-                                key={v}
-                                onClick={() => {
-                                    if (sortColumn === v) {
-                                        setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
-                                    } else {
-                                        setSortColumn(v);
-                                        setSortDirection('asc');
-                                    }
-                                }}
-                                className={
-                                    sortColumn === v
-                                        ? sortDirection === 'asc'
-                                            ? 'sorted-asc'
-                                            : 'sorted-desc'
-                                        : ''
-                                }
-                            >
-                                {v}
-                            </th>
-                        ))}
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {(sortColumn
-                            ? [...sparqlResult.results.bindings].sort((a: any, b: any) => {
-                                const valA = a[sortColumn]?.value || '';
-                                const valB = b[sortColumn]?.value || '';
-                                const numA = parseFloat(valA);
-                                const numB = parseFloat(valB);
-                                if (!isNaN(numA) && !isNaN(numB)) {
-                                    return sortDirection === 'asc' ? numA - numB : numB - numA;
-                                }
-                                return sortDirection === 'asc'
-                                    ? valA.localeCompare(valB)
-                                    : valB.localeCompare(valA);
-                            })
-                            : sparqlResult.results.bindings
-                    ).map((row: any, idx: number) => {
-                        const annotationVal = row["annotation"]?.value;
-                        return (
-                            <tr key={idx}>
-                                {filteredVars.map((v: string) => {
-                                    if (v === "palabra") {
-                                        const palabraVal = row["palabra"]?.value || "";
-                                        return <td key={v}>{palabraVal}</td>;
-                                    }
-                                    if (v === "base") {
-                                        const baseVal = row["base"]?.value || "";
-                                        const lexiconVal = row["lexicon"]?.value;
-                                        return (
-                                            <td key={v}>
-                                                {lexiconVal ? (
-                                                    <a href={lexiconVal} target="_blank" rel="noopener noreferrer">
-                                                        {baseVal}
-                                                    </a>
-                                                ) : baseVal}
-                                            </td>
-                                        );
-                                    }
-                                    return (
-                                        <td key={v}>
-                                            {(() => {
-                                                const cell = row[v];
-                                                if (!cell) return '';
-                                                const value = cell.value ?? '';
-                                                let link: string | undefined;
-                                                const firstUnderscore = v.indexOf('_');
-                                                if (firstUnderscore > -1) {
-                                                    const basePrefix = v.slice(0, firstUnderscore);
-                                                    const annoKey = `${basePrefix}_annotation`;
-                                                    link = row[annoKey]?.value;
-                                                }
-                                                if (!link && row["annotation"]?.value) {
-                                                    link = row["annotation"].value;
-                                                }
-                                                return link ? (
-                                                    <a href={link} target="_blank" rel="noopener noreferrer">
-                                                        {value}
-                                                    </a>
-                                                ) : (
-                                                    value
-                                                );
-                                            })()}
-                                        </td>
-                                    );
-                                })}
-                            </tr>
-                        );
-                    })}
-                    </tbody>
-                </table>
-            </div>
+            {catalogLoading && <p role="status" className="panel-hint">{t('bases.loading')}</p>}
+            {catalogError && <p role="alert" className="error-message">{errorText(catalogError)} <button type="button" className="reset-link" onClick={() => setCatalogAttempt(attempt => attempt + 1)}>{t('common.retry')}</button></p>}
+            <ul ref={datasetList} id="dataset-list" className="dataset-list" aria-label={t('bases.title')}>
+              {bases.map(base => <li key={base.id} className={'dataset-row' + (selectedBases.includes(base.id) ? ' is-selected' : '')}>
+                <button type="button" className={'dataset-selection' + (!showBaseDetails ? ' without-characteristics' : '')}
+                  aria-pressed={selectedBases.includes(base.id)} aria-label={base.label}
+                  aria-describedby={showBaseDetails ? 'dataset-characteristics-' + base.id : undefined}
+                  onClick={() => setSelectedBases(prev => prev.includes(base.id) ? prev.filter(id => id !== base.id) : [...prev, base.id])}>
+                  <span className="dataset-name">{base.label}</span>
+                  <span id={'dataset-characteristics-' + base.id} className="dataset-characteristics" hidden={!showBaseDetails}>
+                    {base.variables.map((variable, index) => <span key={variable.variable_class}
+                      title={variable.metrics.map(metric => term(metric.metric_label) +
+                        (metric.min !== undefined && metric.max !== undefined ? ' (' + metric.min + '–' + metric.max + ')' : '')).join(', ')}>
+                      {term(variable.variable_label)}{index < base.variables.length - 1 ? ', ' : ''}
+                    </span>)}
+                  </span>
+                </button>
+                <button type="button" className="info-button dataset-info" aria-label={t('bases.info', { name: base.label })}
+                  onClick={() => setInfoModal(base.id)}>i</button>
+              </li>)}
+            </ul>
           </div>
-        );
-      })()}
+        </details>
 
-      {infoModal && (
-        <div className="modal-overlay" onClick={() => setInfoModal(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            {(() => {
-              const base = (basesData as {
-                id: string;
-                label: string;
-                ref: string;
-                url: string;
-                words: number;
-                variables?: {
-                  variable_class: string;
-                  variable_label: string;
-                  metrics?: {
-                    metric: string;
-                    metric_label: string;
-                    min?: number;
-                    max?: number;
-                  }[];
-                }[];
-              }[]).find(b => b.id === infoModal);
+        <details className="disclosure" open>
+          <summary className="disclosure-trigger"><span className="disclosure-title">{t('common.characteristics')}</span><span className="disclosure-triangle" aria-hidden="true" /></summary>
+          <div className="disclosure-panel">
+            <button type="button" className="add-filter-button export-btn" disabled={!selectedBases.length || filters.length >= 20}
+              onClick={() => setFilters(prev => [...prev, { id: Math.max(0, ...prev.map(filter => filter.id)) + 1, characteristic: '', constraints: [] }])}>
+              <Icon name="plus" />{t('finder.addCharacteristic')}
+            </button>
+            {!filters.length && <p className="panel-hint">{t('finder.emptyFilters')}</p>}
+            {filters.map(filter => {
+              const variable = availableVariables.find(item => item.variable_class === filter.characteristic);
+              return <details className="feature-filter" key={filter.id} open>
+                <summary aria-label={variable ? term(variable.variable_label) : t('finder.newCharacteristic')}>
+                  <select className="select-input feature-selector" aria-label={t('common.characteristic')}
+                    value={filter.characteristic} onClick={event => event.stopPropagation()} onChange={event => {
+                      const next = availableVariables.find(item => item.variable_class === event.target.value);
+                      updateFilter(filter.id, { characteristic: event.target.value, constraints: next ? [{ id: 1, measure: next.metrics[0]?.metric || '', operator: '', value: '' }] : [] });
+                    }}>
+                    <option value="">{t('common.select')}</option>
+                    {filter.characteristic && !variable && <option value={filter.characteristic}>{t('finder.unavailable', { name: filter.characteristic })}</option>}
+                    {availableVariables.map(item => <option key={item.variable_class} value={item.variable_class}>{term(item.variable_label)}</option>)}
+                  </select>
+                  <button type="button" className="filter-remove" aria-label={t('finder.removeNamedFilter', { name: variable ? term(variable.variable_label) : filter.id })}
+                    onClick={event => { event.preventDefault(); event.stopPropagation(); setFilters(prev => prev.filter(item => item.id !== filter.id)); }}><Icon name="close" /></button>
+                </summary>
+                {filter.characteristic && <div className="filter-conditions">
+                  {filter.constraints.map(constraint => renderConstraint(filter, constraint, variable))}
+                  <div className="filter-actions"><button className="reset-link" type="button" disabled={filter.constraints.length >= 20} onClick={() => addConstraint(filter)}><Icon name="plus" />{t('finder.addCondition')}</button></div>
+                </div>}
+              </details>;
+            })}
+            {filters.some(filter => filter.characteristic) && <p className="help-text filters-help">{t('finder.conditionHelp')}</p>}
+          </div>
+        </details>
 
-              if (!base) return null;
+        <details className="disclosure search-options">
+          <summary className="disclosure-trigger"><span className="disclosure-title">{t('finder.options')}</span><span className="disclosure-triangle" aria-hidden="true" /></summary>
+          <div className="disclosure-panel options-grid">
+            <FormField label={t('finder.combine')}><select className="select-input" value={filtersMatch} onChange={e => setFiltersMatch(e.target.value)}>
+              <option value="all">{t('finder.matchAll')}</option><option value="any">{t('finder.matchAny')}</option></select></FormField>
+            <FormField label={t('finder.criteria')}><select className="select-input" value={criteriaScope} onChange={e => setCriteriaScope(e.target.value)}>
+              <option value="any">{t('finder.scopeAny')}</option><option value="all">{t('finder.scopeAll')}</option></select></FormField>
+            <p className="help-text">{t('finder.optionsHelp')}</p>
+            <label className="option-check"><input type="checkbox" checked={groupByBase} onChange={e => setGroupByBase(e.target.checked)} />{t('finder.group')}</label>
+            <label className="option-check"><input type="checkbox" checked={includeUris} onChange={e => setIncludeUris(e.target.checked)} />{t('finder.uris')}</label>
+            <FormField label={t('finder.pageSize')}><select className="select-input" value={pageSize} disabled={isLoading} onChange={e => changePageSize(Number(e.target.value))}>
+              {[25, 50, 100, 200].map(size => <option key={size}>{size}</option>)}</select></FormField>
+          </div>
+        </details>
+      </form>
 
-              return (
-                <>
-                  <h3 className="modal-title">{base.label}</h3>
-                  <p className="modal-text"><strong>Reference:</strong> {base.ref}</p>
-                  <p className="modal-text"><strong>Words:</strong> {base.words}</p>
-                    {base.variables && base.variables.length > 0 && (
-                        <div className="modal-variables">
-                            <p className="modal-text">
-                                <strong>Variables:</strong>{' '}
-                                {base.variables.map((v) => v.variable_label).join(', ')}
-                            </p>
-                        </div>
-                    )}
-
-                    <p className="modal-text">
-                    <strong>URL:</strong>{' '}
-                    <a href={base.url} target="_blank" rel="noopener noreferrer">
-                      {base.url}
-                    </a>
-                  </p>
-
-
-
-                  <button
-                    type="button"
-                    onClick={() => setInfoModal(null)}
-                    className="button-primary"
-                  >
-                    Cerrar
+      <section className="results-column" aria-label={t('results.region')} aria-busy={isLoading}>
+        <h2 className="sr-only">{t('results.title')}</h2>
+        {result ? <>
+          {isLoading && <div className="status-line" role="status">{t('finder.searching')}
+            <button type="button" className="reset-link" onClick={() => { requestController.current?.abort(); setIsLoading(false); }}>{t('finder.cancelSearch')}</button></div>}
+          <div className="results-toolbar">
+            <div className="toolbar-left">
+              <span className="results-summary" role="status">{t('common.page', { page: result.meta.page })}</span>
+              <span className="results-summary">{t(result.meta.wordCount === 1 ? 'common.wordCount_one' : 'common.wordCount', { count: result.meta.wordCount })}</span>
+              <span className="count-badge">{t(result.meta.rowCount === 1 ? 'common.rowCount_one' : 'common.rowCount', { count: result.meta.rowCount })}</span>
+            </div>
+            {Boolean(result.meta.wordCount) && <div className="results-actions">
+              <button className="export-btn" type="button" onClick={() => saveCsv({ ...result, results: { bindings: sortedRows } }, 'emofinder-page.csv', translateColumn)}><Icon name="download" />{t('results.pageCsv')}</button>
+              <button className="export-btn" type="button" disabled={exportProgress !== null || dirty || isLoading} onClick={() => void exportAll()}><Icon name="download" />{t('results.allCsv')}</button>
+            </div>}
+          </div>
+          {exportProgress !== null && <div className="status-line" role="status">{t('results.exporting', { count: exportProgress })}
+            <button type="button" className="reset-link" onClick={() => exportController.current?.abort()}>{t('results.cancelExport')}</button></div>}
+          <details className="query-summary"><summary>{t('finder.query')}</summary><p>{summary}</p></details>
+          {dirty && <p role="status" className="notice">{t('results.dirty')}</p>}
+          <div ref={tableWrap} className="table-wrap">
+            {!result.meta.wordCount ? <p className="empty-state">{t('results.empty')}</p> :
+              <table className="data-table"><thead><tr>{displayColumns.map(column =>
+                <th key={column.key} className={column.numeric ? 'numeric-column' : undefined}
+                  aria-sort={sortColumn === column.key ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="column-sort" aria-label={t('results.sort', { name: column.label })}
+                    onClick={() => { setSortColumn(column.key); setSortDirection(sortColumn === column.key ? -sortDirection : 1); }}>
+                    <span className="column-heading">
+                      <span>{column.characteristicLabel || column.resourceLabel || column.label}{column.characteristicLabel && column.resourceLabel && ' · ' + column.resourceLabel}
+                        {sortColumn === column.key && <span className="sort-arrow" aria-hidden="true">{sortDirection === 1 ? '↑' : '↓'}</span>}
+                      </span>
+                      {(column.baseLabel || column.metricLabel) && <span className="th-unit">{column.baseLabel}{column.metricLabel ? ' (' + column.metricLabel + ')' : ''}</span>}
+                    </span>
                   </button>
-                </>
-              );
-            })()}
+                </th>)}</tr></thead><tbody>{sortedRows.map((row, index) =>
+                  <tr key={index}>{displayColumns.map(column => {
+                    const cell = row[column.key];
+                    const annotationCell = row[column.key + '__annotation'];
+                    const annotation = annotationCell?.type === 'uri' ? annotationCell.value : undefined;
+                    const link = cell?.type === 'uri' ? cell.value : annotation;
+                    const value = displayValue(cell, Boolean(column.numeric), language);
+                    return <td key={column.key} className={column.numeric ? 'col-score' : column.key === 'word' ? 'col-word' : undefined} title={cell?.value}>
+                      {link && /^https?:\/\//i.test(link) ? <a href={link} target="_blank" rel="noopener noreferrer">{value}</a> : value}
+                    </td>;
+                  })}</tr>)}</tbody></table>}
           </div>
-        </div>
-      )}
+          <div className="pagination-bar">
+            <FormField className="rows-per-page" label={t('finder.pageSize')}>
+              <select className="rows-select" value={pageSize} disabled={isLoading} onChange={e => changePageSize(Number(e.target.value))}>{[25, 50, 100, 200].map(size => <option key={size}>{size}</option>)}</select>
+            </FormField>
+            <span className="results-summary">{t(result.meta.hasMore ? 'results.more' : 'results.end')}</span>
+            <div className="page-controls">
+              <button type="button" className="page-btn" disabled={result.meta.page === 1 || isLoading || dirty} onClick={() => submitted && void runSearch(submitted, result.meta.page - 1)}>{t('results.previous')}</button>
+              <span>{t('common.page', { page: result.meta.page })}</span>
+              <button type="button" className="page-btn" disabled={!result.meta.hasMore || isLoading || dirty} onClick={() => submitted && void runSearch(submitted, result.meta.page + 1)}>{t('results.next')}</button>
+            </div>
+          </div>
+        </> : <div className="results-placeholder" role="status">
+          <h2 className="placeholder-title">{t(isLoading ? 'finder.searching' : 'results.readyTitle')}</h2>
+          <p>{t(isLoading ? 'results.loadingHelp' : 'results.readyHelp')}</p>
+          {!isLoading && <>
+            <h3>{t('example.title')}</h3>
+            <div className="finder-examples">{examples.map(example =>
+              <button type="button" key={example.source} disabled={!bases.length} onClick={example.run}>
+                <span>{example.title}<small>{example.source}</small></span><span aria-hidden="true">→</span>
+              </button>)}</div>
+            <a className="guide-link" href="#about">{t('about.guide')}</a>
+          </>}
+        </div>}
+      </section>
     </div>
-  );
+    {infoBase && <BaseInfoDialog base={infoBase} onClose={() => setInfoModal(null)} />}
+  </>;
 }
-
-export default Finder;

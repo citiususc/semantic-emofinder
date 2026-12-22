@@ -1,0 +1,265 @@
+[
+  {
+    "id": "emotion",
+    "prompt": {
+      "es": "Busca palabras con valencia mayor que 7 y activación menor que 3",
+      "en": "Find words with valence greater than 7 and arousal lower than 3"
+    },
+    "meta": {
+      "es": "Filtro combinado: Valencia y Activación",
+      "en": "Combined filter: Valence and Arousal"
+    },
+    "criteria": {
+      "es": [
+        "Valencia (Media) > 7",
+        "Activación (Media) < 3",
+        "Base: Hinojosa 2016a"
+      ],
+      "en": [
+        "Valence (Mean) > 7",
+        "Arousal (Mean) < 3",
+        "Dataset: Hinojosa 2016a"
+      ]
+    },
+    "mapping": {
+      "es": "Los dos umbrales se expresan con FILTER sobre las medias de valencia y activación de la misma base. La consulta limita la respuesta a 10 palabras.",
+      "en": "Both thresholds use FILTER on mean valence and arousal from the same dataset. The query limits the response to 10 words."
+    },
+    "sparql": "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX emolex: <https://w3id.org/def/emolex#>\nPREFIX rb: <https://w3id.org/riverbench/schema/metadata#>\nPREFIX dcterms: <http://purl.org/dc/terms/>\nPREFIX lex: <https://w3id.org/citius-kg/emofinder/resource/lexicon/>\n\nSELECT DISTINCT ?word ?valMedia ?valDt ?actMedia ?actDt\nWHERE {\n  ?val a emolex:Valence ;\n       rdfs:label ?word ;\n       dcterms:source lex:hinojosa_2016a ;\n       rb:mean ?valMedia .\n  OPTIONAL { ?val rb:standardDeviation ?valDt . }\n\n  ?act a emolex:Arousal ;\n       rdfs:label ?word ;\n       dcterms:source lex:hinojosa_2016a ;\n       rb:mean ?actMedia .\n  OPTIONAL { ?act rb:standardDeviation ?actDt . }\n\n  FILTER (?valMedia > 7 && ?actMedia < 3)\n}\nORDER BY DESC(?valMedia) ?word\nLIMIT 10",
+    "columns": [
+      {
+        "key": "word",
+        "labelKey": "common.word"
+      },
+      {
+        "key": "valMedia",
+        "labelKey": "term.Valence",
+        "baseLabel": "Hinojosa 2016a",
+        "metricKey": "term.Mean",
+        "numeric": true
+      },
+      {
+        "key": "valDt",
+        "labelKey": "term.Valence",
+        "baseLabel": "Hinojosa 2016a",
+        "metricKey": "term.Standard Deviation",
+        "numeric": true
+      },
+      {
+        "key": "actMedia",
+        "labelKey": "term.Arousal",
+        "baseLabel": "Hinojosa 2016a",
+        "metricKey": "term.Mean",
+        "numeric": true
+      },
+      {
+        "key": "actDt",
+        "labelKey": "term.Arousal",
+        "baseLabel": "Hinojosa 2016a",
+        "metricKey": "term.Standard Deviation",
+        "numeric": true
+      }
+    ],
+    "rows": [
+      {
+        "word": "paz",
+        "valMedia": 7.91,
+        "valDt": 1.38,
+        "actMedia": 2.55,
+        "actDt": 1.82
+      },
+      {
+        "word": "serenidad",
+        "valMedia": 7.64,
+        "valDt": 1.42,
+        "actMedia": 2.38,
+        "actDt": 1.65
+      },
+      {
+        "word": "calma",
+        "valMedia": 7.57,
+        "valDt": 1.79,
+        "actMedia": 2.43,
+        "actDt": 2.6
+      },
+      {
+        "word": "descanso",
+        "valMedia": 7.48,
+        "valDt": 1.51,
+        "actMedia": 2.62,
+        "actDt": 1.74
+      },
+      {
+        "word": "sosiego",
+        "valMedia": 7.22,
+        "valDt": 1.6,
+        "actMedia": 2.49,
+        "actDt": 1.58
+      }
+    ],
+    "sort": {
+      "key": "valMedia",
+      "direction": -1
+    },
+    "answer": {
+      "es": "Estas palabras ilustran una combinación de valencia alta y activación baja.",
+      "en": "These words illustrate a combination of high valence and low arousal."
+    }
+  },
+  {
+    "id": "comparison",
+    "prompt": {
+      "es": "Compara la valencia de calma, amor y alegría",
+      "en": "Compare the valence of calma, amor and alegría"
+    },
+    "meta": {
+      "es": "Comparación directa de 3 palabras",
+      "en": "Direct comparison of 3 words"
+    },
+    "criteria": {
+      "es": [
+        "Palabras: calma, amor, alegría",
+        "Característica: Valencia",
+        "Bases: Hinojosa 2016a, Stadthagen-Gonzalez 2017"
+      ],
+      "en": [
+        "Words: calma, amor, alegría",
+        "Characteristic: Valence",
+        "Datasets: Hinojosa 2016a, Stadthagen-Gonzalez 2017"
+      ]
+    },
+    "mapping": {
+      "es": "VALUES fija las tres palabras. Cada bloque OPTIONAL consulta la media de valencia de una base; una celda vacía representa una observación ausente.",
+      "en": "VALUES fixes the three words. Each OPTIONAL block retrieves mean valence from one dataset; an empty cell represents a missing observation."
+    },
+    "sparql": "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX emolex: <https://w3id.org/def/emolex#>\nPREFIX rb: <https://w3id.org/riverbench/schema/metadata#>\nPREFIX dcterms: <http://purl.org/dc/terms/>\nPREFIX lex: <https://w3id.org/citius-kg/emofinder/resource/lexicon/>\n\nSELECT DISTINCT ?word ?hinoMean ?stadMean\nWHERE {\n  VALUES ?word { \"calma\" \"amor\" \"alegría\" }\n\n  OPTIONAL {\n    ?hino a emolex:Valence ;\n          rdfs:label ?hinoWord ;\n          dcterms:source lex:hinojosa_2016a ;\n          rb:mean ?hinoMean .\n    FILTER (LCASE(STR(?hinoWord)) = ?word)\n  }\n  OPTIONAL {\n    ?stad a emolex:Valence ;\n          rdfs:label ?stadWord ;\n          dcterms:source lex:stadthagen_gonzalez_2017 ;\n          rb:mean ?stadMean .\n    FILTER (LCASE(STR(?stadWord)) = ?word)\n  }\n\n  FILTER (BOUND(?hinoMean) || BOUND(?stadMean))\n}\nORDER BY ?word\nLIMIT 20",
+    "columns": [
+      {
+        "key": "word",
+        "labelKey": "common.word"
+      },
+      {
+        "key": "hinoMean",
+        "labelKey": "term.Valence",
+        "baseLabel": "Hinojosa 2016a",
+        "metricKey": "term.Mean",
+        "numeric": true
+      },
+      {
+        "key": "stadMean",
+        "labelKey": "term.Valence",
+        "baseLabel": "Stadthagen-Gonzalez 2017",
+        "metricKey": "term.Mean",
+        "numeric": true
+      }
+    ],
+    "rows": [
+      {
+        "word": "alegría",
+        "hinoMean": 8.6,
+        "stadMean": 8.35
+      },
+      {
+        "word": "amor",
+        "hinoMean": null,
+        "stadMean": 8.4
+      },
+      {
+        "word": "calma",
+        "hinoMean": 7.57,
+        "stadMean": 7.45
+      }
+    ],
+    "sort": {
+      "key": "word",
+      "direction": 1
+    },
+    "answer": {
+      "es": "Aquí puedes comparar la valencia de «calma», «amor» y «alegría» entre dos bases. Una celda vacía indica que no se muestra un valor de esa base.",
+      "en": "Here you can compare the valence of “calma”, “amor” and “alegría” across two datasets. An empty cell means no value is shown for that dataset."
+    }
+  },
+  {
+    "id": "acquisition",
+    "prompt": {
+      "es": "Encuentra palabras concretas que se adquieren antes de los 6 años",
+      "en": "Find concrete words acquired before the age of 6"
+    },
+    "meta": {
+      "es": "Concreción alta y Edad de adquisición < 6",
+      "en": "High concreteness and Acquisition Age < 6"
+    },
+    "criteria": {
+      "es": [
+        "Concreción (Media) >= 6",
+        "Edad de adquisición (Media) < 6",
+        "Bases: Guasch 2016, Haro 2024"
+      ],
+      "en": [
+        "Concreteness (Mean) >= 6",
+        "Acquisition Age (Mean) < 6",
+        "Datasets: Guasch 2016, Haro 2024"
+      ]
+    },
+    "mapping": {
+      "es": "En este ejemplo, «concretas» se acota con una media de concreción de al menos 6. Se cruza con la edad de adquisición mediante la palabra y se ordena de menor a mayor edad.",
+      "en": "In this example, “concrete” means a concreteness mean of at least 6. It is joined to acquisition age using the word and ordered by increasing age."
+    },
+    "sparql": "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX emolex: <https://w3id.org/def/emolex#>\nPREFIX rb: <https://w3id.org/riverbench/schema/metadata#>\nPREFIX dcterms: <http://purl.org/dc/terms/>\nPREFIX lex: <https://w3id.org/citius-kg/emofinder/resource/lexicon/>\n\nSELECT DISTINCT ?word ?concMedia ?edadMedia\nWHERE {\n  ?concreteness a emolex:Concreteness ;\n                rdfs:label ?word ;\n                dcterms:source lex:guasch_2016 ;\n                rb:mean ?concMedia .\n\n  ?acquisition a emolex:AcquisitionAge ;\n               rdfs:label ?word ;\n               dcterms:source lex:haro_2024 ;\n               rb:mean ?edadMedia .\n\n  FILTER (?concMedia >= 6 && ?edadMedia < 6)\n}\nORDER BY ?edadMedia ?word\nLIMIT 10",
+    "columns": [
+      {
+        "key": "word",
+        "labelKey": "common.word"
+      },
+      {
+        "key": "concMedia",
+        "labelKey": "term.Concreteness",
+        "baseLabel": "Guasch 2016",
+        "metricKey": "term.Mean",
+        "numeric": true
+      },
+      {
+        "key": "edadMedia",
+        "labelKey": "term.Acquisition Age",
+        "baseLabel": "Haro 2024",
+        "metricKey": "term.Mean",
+        "numeric": true
+      }
+    ],
+    "rows": [
+      {
+        "word": "árbol",
+        "concMedia": 6.85,
+        "edadMedia": 2.8
+      },
+      {
+        "word": "lluvia",
+        "concMedia": 6.38,
+        "edadMedia": 3.1
+      },
+      {
+        "word": "fuego",
+        "concMedia": 6.52,
+        "edadMedia": 3.45
+      },
+      {
+        "word": "bosque",
+        "concMedia": 6.48,
+        "edadMedia": 4.1
+      },
+      {
+        "word": "puente",
+        "concMedia": 6.24,
+        "edadMedia": 4.65
+      }
+    ],
+    "sort": {
+      "key": "edadMedia",
+      "direction": 1
+    },
+    "answer": {
+      "es": "La muestra combina palabras concretas con una edad de adquisición inferior a 6 años.",
+      "en": "The sample combines concrete words with an acquisition age below 6 years."
+    }
+  }
+]

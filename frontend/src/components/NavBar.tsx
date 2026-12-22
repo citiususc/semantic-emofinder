@@ -1,41 +1,32 @@
-import React from 'react';
 import './NavBar.css';
+import { useLanguage } from '../i18n';
 
-// Si el logo está en public/, puedes referenciarlo así:
-const logoSrc = '/emofinder/logo.png';
+export const views = ['finder', 'assistant', 'databases', 'about', 'sparql'] as const;
+export type View = typeof views[number];
 
-interface NavBarProps {
-    view: 'finder' | 'databases' | 'sparql';
-    setView: React.Dispatch<React.SetStateAction<'finder' | 'databases' | 'sparql'>>;
-}
-
-export default function NavBar({ view, setView }: NavBarProps) {
-    return (
-        <nav className="navbar">
-            <div className="navbar-brand">
-                <img src={logoSrc} alt="Logo" className="navbar-logo" />
-                <h1 className="navbar-title">Semantic emoFinder</h1>
-            </div>
-            <div className="navbar-links">
-                <button
-                    className={view === 'finder' ? 'active' : ''}
-                    onClick={() => setView('finder')}
-                >
-                    Finder
-                </button>
-                <button
-                    className={view === 'databases' ? 'active' : ''}
-                    onClick={() => setView('databases')}
-                >
-                    Upload Database
-                </button>
-                <button
-                    className={view === 'sparql' ? 'active' : ''}
-                    onClick={() => setView('sparql')}
-                >
-                    SPARQL
-                </button>
-            </div>
-        </nav>
-    );
+export default function NavBar({ view }: { view: View }) {
+  const { language, setLanguage, t } = useLanguage();
+  const labels = {
+    finder: t('nav.finder'), assistant: t('nav.assistant'), databases: t('nav.datasets'),
+    about: t('nav.about'), sparql: 'SPARQL',
+  };
+  return <header className="app-header">
+    <div className="header-left">
+      <a className="brand" href="#finder">
+        <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="brand-logo" />
+        <h1 className="brand-name">Semantic emoFinder</h1>
+      </a>
+      <nav className="main-nav" aria-label={t('nav.main')}>
+        {views.map(item =>
+          <a key={item} href={'#' + item} className={'nav-link' + (view === item ? ' is-active' : '')}
+            aria-current={view === item ? 'page' : undefined}>{labels[item]}</a>)}
+      </nav>
+    </div>
+    <div className="lang-switch" role="group" aria-label={t('language.label')}>
+      {(['es', 'en'] as const).map(item => <button key={item} type="button"
+        className={'lang-btn' + (language === item ? ' is-active' : '')}
+        lang={item} aria-label={item === 'es' ? 'Español' : 'English'}
+        aria-pressed={language === item} onClick={() => setLanguage(item)}>{item.toUpperCase()}</button>)}
+    </div>
+  </header>;
 }
