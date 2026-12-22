@@ -15,11 +15,11 @@ mappings:
   sensoryExperience:
     sources:
     - [diez-alamo_2018.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/sensoryExperience/diez-alamo_2018/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/sensoryExperience/diez-alamo_2018/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:SensoryExperience']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/diez-alamo_2018']
-    - ['emolex:affects', 'emo-resource:lexical_entry/diez-alamo_2018/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/diez-alamo_2018/$(palabra)~iri']
     - ['rb:mean', $(SER_m), 'xsd:float']
     - ['rb:standardDeviation', $(SER_sd), 'xsd:float']

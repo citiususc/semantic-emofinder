@@ -15,11 +15,11 @@ mappings:
   acquisitionAge:
     sources:
     - [alonso_2015.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/alonso_2015/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/alonso_2015/$(palabra)
     po:
     - [a , ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:AcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/alonso_2015']
-    - ['emolex:affects', 'emo-resource:lexical_entry/alonso_2015/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/alonso_2015/$(palabra)~iri']
     - ['rb:mean', $(edad_de_adquisicion_m), 'xsd:float']
     - ['rb:standardDeviation', $(edad_de_adquisicion_sd), 'xsd:float']

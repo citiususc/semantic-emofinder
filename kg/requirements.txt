@@ -1,2 +1,4 @@
-yatter
-morph-kgc
+yatter==2.0.4
+morph-kgc==2.11.0
+# Upgrade older installations of elementpath for Python 3.15's Unicode data.
+elementpath>=5.1.4,<6

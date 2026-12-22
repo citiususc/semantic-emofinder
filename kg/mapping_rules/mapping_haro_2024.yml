@@ -15,50 +15,50 @@ mappings:
   acquisitionAge:
     sources:
     - [haro_2024.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/haro_2024/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/haro_2024/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:AcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/haro_2024']
-    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra)~iri']
     - ['rb:mean', $(aoa), 'xsd:float']
   concreteness:
     sources:
     - [haro_2024.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/concreteness/haro_2024/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/concreteness/haro_2024/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Concreteness']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/haro_2024']
-    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra)~iri']
     - ['rb:mean', $(concreteness), 'xsd:float']
   familiarity:
     sources:
     - [haro_2024.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/familiarity/haro_2024/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/familiarity/haro_2024/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:Familiarity']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/haro_2024']
-    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra)~iri']
     - ['rb:mean', $(familiarity), 'xsd:float']
   recognitionTimePercentage:
     sources:
     - [haro_2024.csv~csv]
-    s: emo-resource:annotation/recognitionTime/recognitionTimePercentage/haro_2024/$(palabra_noaccents)
+    s: emo-resource:annotation/recognitionTime/recognitionTimePercentage/haro_2024/$(palabra)
     po:
-    - [a, ['emolex:Annotation', 'emolex:RecognitionTime', 'emolex:RecognitionTimePercentage']]
+    - [a, ['emolex:Annotation', 'emolex:BehavioralMeasures', 'emolex:ErrorLDT']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/haro_2024']
-    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra)~iri']
     - ['emolex:recognitionTime', $(mean_error), 'xsd:float']
   timeTdl:
     sources:
     - [haro_2024.csv~csv]
-    s: emo-resource:annotation/recognitionTime/timeTdl/haro_2024/$(palabra_noaccents)
+    s: emo-resource:annotation/recognitionTime/timeTdl/haro_2024/$(palabra)
     po:
-    - [a, ['emolex:Annotation', 'emolex:RecognitionTime', 'emolex:TimeTDL']]
+    - [a, ['emolex:Annotation', 'emolex:BehavioralMeasures', 'emolex:TimeLdt']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/haro_2024']
-    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/haro_2024/$(palabra)~iri']
     - ['emolex:recognitionTime', $(mean_rt), 'xsd:float']

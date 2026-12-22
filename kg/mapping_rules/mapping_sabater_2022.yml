@@ -15,10 +15,10 @@ mappings:
   objectiveAcquisitionAge:
     sources:
     - [sabater_2022.csv~csv]
-    s: emo-resource:annotation/objectiveEstimation/objectiveAcquisitionAge/sabater_2022/$(palabra_noaccents)
+    s: emo-resource:annotation/objectiveEstimation/objectiveAcquisitionAge/sabater_2022/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:ObjectiveEstimation', 'emolex:ObjectiveAcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/sabater_2022']
-    - ['emolex:affects', 'emo-resource:lexical_entry/sabater_2022/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/sabater_2022/$(palabra)~iri']
     - ['rb:mean', $(AoA_obj_months), 'xsd:float']

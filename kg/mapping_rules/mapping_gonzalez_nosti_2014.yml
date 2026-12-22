@@ -15,30 +15,30 @@ mappings:
   acquisitionAge:
     sources:
     - [gonzalez_nosti_2014.csv~csv]
-    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/gonzalez_nosti_2014/$(palabra_noaccents)
+    s: emo-resource:annotation/subjectiveDimension/acquisitionAge/gonzalez_nosti_2014/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:SubjectiveDimension', 'emolex:AcquisitionAge']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/gonzalez_nosti_2014']
-    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra)~iri']
     - ['rb:mean', $(edad_de_adquisicion_m), 'xsd:float']
   timeNaming:
     sources:
     - [gonzalez_nosti_2014.csv~csv]
-    s: emo-resource:annotation/recognitionTime/timeNaming/gonzalez_nosti_2014/$(palabra_noaccents)
+    s: emo-resource:annotation/recognitionTime/timeNaming/gonzalez_nosti_2014/$(palabra)
     po:
-    - [a, ['emolex:Annotation', 'emolex:RecognitionTime', 'emolex:TimeNaming']]
+    - [a, ['emolex:Annotation', 'emolex:BehavioralMeasures', 'emolex:TimeNaming']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/gonzalez_nosti_2014']
-    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra)~iri']
     - ['emolex:recognitionTime', $(tiempo_naming), 'xsd:float']
   timeTdl:
     sources:
     - [gonzalez_nosti_2014.csv~csv]
-    s: emo-resource:annotation/recognitionTime/timeTdl/gonzalez_nosti_2014/$(palabra_noaccents)
+    s: emo-resource:annotation/recognitionTime/timeTdl/gonzalez_nosti_2014/$(palabra)
     po:
-    - [a, ['emolex:Annotation', 'emolex:RecognitionTime', 'emolex:TimeTDL']]
+    - [a, ['emolex:Annotation', 'emolex:BehavioralMeasures', 'emolex:TimeLdt']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/gonzalez_nosti_2014']
-    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/gonzalez_nosti_2014/$(palabra)~iri']
     - ['emolex:recognitionTime', $(tiempo_tdl), 'xsd:float']

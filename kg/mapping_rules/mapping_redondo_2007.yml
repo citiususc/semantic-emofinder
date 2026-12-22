@@ -15,33 +15,33 @@ mappings:
   arousal:
     sources:
     - [redondo_2007.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/redondo_2007/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/redondo_2007/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/redondo_2007']
-    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra)~iri']
     - ['rb:mean', $(activacion_m), 'xsd:float']
     - ['rb:standardDeviation', $(activacion_sd), 'xsd:float']
   dominance:
     sources:
     - [redondo_2007.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/dominance/redondo_2007/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/dominance/redondo_2007/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Dominance']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/redondo_2007']
-    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra)~iri']
     - ['rb:mean', $(dominancia_m), 'xsd:float']
     - ['rb:standardDeviation', $(dominancia_sd), 'xsd:float']
   valence:
     sources:
     - [redondo_2007.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/redondo_2007/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/redondo_2007/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/redondo_2007']
-    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/redondo_2007/$(palabra)~iri']
     - ['rb:mean', $(valencia_m), 'xsd:float']
     - ['rb:standardDeviation', $(valencia_sd), 'xsd:float']

@@ -15,22 +15,22 @@ mappings:
   arousal:
     sources:
     - [stadthagen_gonzalez_2017.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/arousal/stadthagen_gonzalez_2017/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/arousal/stadthagen_gonzalez_2017/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Arousal']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/stadthagen_gonzalez_2017']
-    - ['emolex:affects', 'emo-resource:lexical_entry/stadthagen_gonzalez_2017/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/stadthagen_gonzalez_2017/$(palabra)~iri']
     - ['rb:mean', $(activacion_m), 'xsd:float']
     - ['rb:standardDeviation', $(activacion_sd), 'xsd:float']
   valence:
     sources:
     - [stadthagen_gonzalez_2017.csv~csv]
-    s: emo-resource:annotation/emotionalDimension/valence/stadthagen_gonzalez_2017/$(palabra_noaccents)
+    s: emo-resource:annotation/emotionalDimension/valence/stadthagen_gonzalez_2017/$(palabra)
     po:
     - [a, ['emolex:Annotation', 'emolex:EmotionalDimension', 'emolex:Valence']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/stadthagen_gonzalez_2017']
-    - ['emolex:affects', 'emo-resource:lexical_entry/stadthagen_gonzalez_2017/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/stadthagen_gonzalez_2017/$(palabra)~iri']
     - ['rb:mean', $(valencia_m), 'xsd:float']
     - ['rb:standardDeviation', $(valencia_sd), 'xsd:float']

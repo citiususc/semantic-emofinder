@@ -15,10 +15,10 @@ mappings:
   timeNaming:
     sources:
     - [miguel-abella_2021.csv~csv]
-    s: emo-resource:annotation/recognitionTime/timeNaming/miguel-abella_2021/$(palabra_noaccents)
+    s: emo-resource:annotation/recognitionTime/timeNaming/miguel-abella_2021/$(palabra)
     po:
-    - [a, ['emolex:Annotation', 'emolex:RecognitionTime', 'emolex:TimeNaming']]
+    - [a, ['emolex:Annotation', 'emolex:BehavioralMeasures', 'emolex:TimeNaming']]
     - ['rdfs:label', $(palabra)]
     - ['dcterms:source', 'https://w3id.org/citius-kg/emofinder/resource/lexicon/miguel-abella_2021']
-    - ['emolex:affects', 'emo-resource:lexical_entry/miguel-abella_2021/$(palabra_noaccents)~iri']
+    - ['emolex:affects', 'emo-resource:lexical_entry/miguel-abella_2021/$(palabra)~iri']
     - ['emolex:recognitionTime', $(rt), 'xsd:float']
