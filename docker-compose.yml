@@ -1,26 +1,19 @@
 services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: ./backend
     container_name: emofinder-backend
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
-      - ./backend/.env     # Carga tus variables (sin copiarlas en la imagen)
-    volumes:
-      - ./backend:/app     # Monta tu código local (útil si desarrollas)
+      - path: ./backend/.env
+        required: false
     restart: unless-stopped
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        VITE_API_URL: "http://localhost:3000"
+    build: ./frontend
     container_name: emofinder-frontend
     ports:
-      - "5173:80"          # Sirve el frontend en el puerto 5173
+      - "5173:80"
     depends_on:
       - backend
     restart: unless-stopped
