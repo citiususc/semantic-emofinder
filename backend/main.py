@@ -1,451 +1,242 @@
-# main.py
-from fastapi import FastAPI, HTTPException, UploadFile, Form, File, Request
-from fastapi import Body
-from pydantic import BaseModel
-from typing import List, Any
+"""HTTP API for the catalogue, word finder and dataset proposals."""
+import csv
+import io
+import json
+import logging
+import os
+import re
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import urlparse
+
 import httpx
-import os, re
 from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from collections import defaultdict
+from rdflib.plugins.sparql.parser import parseQuery
+from starlette.responses import Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exceptions import RequestValidationError
 
-# Carga variables de entorno desde .env
-load_dotenv("./.env")
-GITHUB_OWNER = os.getenv("GITHUB_OWNER")
-GITHUB_REPO = os.getenv("GITHUB_REPO")
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-SPARQL_ENDPOINT = os.getenv("SPARQL_ENDPOINT")
+from search import CATALOG, SearchRequest, build_sparql, format_results
+from errors import http_error, validation_error
 
-if not GITHUB_OWNER or not GITHUB_REPO or not GITHUB_TOKEN:
-    raise RuntimeError("Faltan variables de entorno: GITHUB_OWNER, GITHUB_REPO o GITHUB_TOKEN")
-
+load_dotenv(Path(__file__).with_name('.env'))
+logger = logging.getLogger(__name__)
+SPARQL_ENDPOINT = os.getenv('SPARQL_ENDPOINT', 'https://kg.app.citius.gal/data/sparql/emofinder/query')
+MAX_UPLOAD_BYTES = 1_000_000
 app = FastAPI()
-# Configure CORS to allow frontend access
+app.add_exception_handler(StarletteHTTPException, http_error)
+app.add_exception_handler(RequestValidationError, validation_error)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[x.strip() for x in os.getenv('CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',') if x.strip()],
+    allow_methods=['GET', 'POST'],
+    allow_headers=['Content-Type'],
 )
 
-# --- SearchRequest Model for SPARQL Query ---
-class Constraint(BaseModel):
-    id: int
-    measure: str
-    operator: str
-    value: Any
-class Bases(BaseModel):
-    id: str
-    label: str
+@app.get('/api/catalog')
+def catalog():
+    return CATALOG
 
-class DynamicFilter(BaseModel):
-    id: int
-    characteristic: str
-    constraints: List[Constraint]
+@app.get('/api/health')
+def health():
+    return {'status': 'ok', 'searchConfigured': bool(SPARQL_ENDPOINT),
+            'uploadsConfigured': all(os.getenv(x) for x in ('GITHUB_OWNER', 'GITHUB_REPO', 'GITHUB_TOKEN'))}
 
-class Options(BaseModel):
-    criteriaScope: str
-    groupByBase: bool
-    includeUris: bool
+async def execute_query(query: str):
+    if not SPARQL_ENDPOINT:
+        raise HTTPException(503, 'The search service is not configured.')
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
+            response = await client.post(SPARQL_ENDPOINT, content=query.encode('utf-8'), headers={
+                'Content-Type': 'application/sparql-query', 'Accept': 'application/sparql-results+json',
+            })
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, 'The query took too long. Select fewer datasets or narrow the filters.') from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(502, 'Could not connect to the knowledge graph.') from exc
+    if response.status_code >= 300:
+        logger.warning('SPARQL endpoint returned %s', response.status_code)
+        raise HTTPException(502, 'The knowledge graph could not resolve the query.')
+    return response
 
-class SearchRequest(BaseModel):
-    matchType: str
-    searchText: str
-    dynamicFilters: List[DynamicFilter]
-    selectedBases: List[Bases]
-    options: Options
+@app.post('/api/sparql-query')
+async def sparql_query(search: SearchRequest):
+    response = await execute_query(build_sparql(search))
+    try:
+        return format_results(response.json(), search)
+    except (ValueError, KeyError, TypeError) as exc:
+        logger.exception('Invalid SPARQL result')
+        raise HTTPException(502, 'The graph returned an invalid response.') from exc
 
-class IssueRequest(BaseModel):
-    title: str
-    body: str
-    labels: list[str] = []
-    assignees: list[str] = []
+def validate_console_query(query: str):
+    if not query.strip() or len(query) > 20_000:
+        raise HTTPException(422, 'Enter a query of up to 20,000 characters.')
+    try:
+        parsed = parseQuery(query)
+    except Exception as exc:
+        raise HTTPException(422, 'The SPARQL query syntax is invalid.') from exc
+    if parsed[1].name not in ('SelectQuery', 'AskQuery'):
+        raise HTTPException(422, 'Only SELECT and ASK queries are allowed.')
+    def forbidden(node):
+        if getattr(node, 'name', None) in ('ServiceGraphPattern', 'DatasetClause'):
+            return True
+        if isinstance(node, dict):
+            return any(forbidden(v) for v in node.values())
+        if isinstance(node, (list, tuple)) or hasattr(node, 'as_list'):
+            return any(forbidden(v) for v in node)
+        return False
+    if forbidden(parsed):
+        raise HTTPException(422, 'SERVICE and FROM are not allowed in this console.')
+    if parsed[1].name == 'SelectQuery':
+        limits = parsed[1]['limitoffset'] if 'limitoffset' in parsed[1] else {}
+        if 'limit' not in limits or int(limits['limit']) > 1000:
+            raise HTTPException(422, 'SELECT queries must include a LIMIT of up to 1000 results.')
 
-class IssueResponse(BaseModel):
-    url: str
+@app.api_route('/api/sparql', methods=['GET', 'POST'])
+async def sparql_console(request: Request):
+    if request.method == 'GET':
+        query = request.query_params.get('query', '')
+    elif request.headers.get('content-type', '').startswith('application/sparql-query'):
+        body = await request.body()
+        if len(body) > 80_000:
+            raise HTTPException(413, 'The query is too large.')
+        try:
+            query = body.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            raise HTTPException(422, 'The query must use UTF-8 encoding.') from exc
+    else:
+        query = str((await request.form()).get('query', ''))
+    validate_console_query(query)
+    response = await execute_query(query)
+    return Response(content=response.content, media_type='application/sparql-results+json')
 
-@app.post("/api/create-issue", response_model=IssueResponse)
+def validate_dataset(filename: str, contents: bytes):
+    if not contents:
+        raise HTTPException(422, 'The file is empty.')
+    try:
+        text = contents.decode('utf-8-sig')
+    except UnicodeDecodeError as exc:
+        raise HTTPException(422, 'The file must use UTF-8 encoding.') from exc
+    suffix = Path(filename).suffix.lower()
+    try:
+        if suffix == '.json':
+            def reject_constant(value):
+                raise ValueError(f'Invalid JSON number: {value}')
+
+            def unique_object(items):
+                record = dict(items)
+                if len(record) != len(items) or any(not key.strip() for key in record):
+                    raise ValueError('Duplicate or empty key')
+                return record
+
+            data = json.loads(text, parse_constant=reject_constant, object_pairs_hook=unique_object)
+            if isinstance(data, dict):
+                data = [data]
+            if not isinstance(data, list) or not data or not all(isinstance(row, dict) and row for row in data):
+                raise ValueError('Expected one or more JSON records')
+        elif suffix == '.csv':
+            sample = re.sub(r'"(?:[^"\n]|"")*"', '', text.partition('\n')[0])
+            delimiter = max((',', ';', '\t'), key=sample.count)
+            rows = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter, strict=True)
+            header = [field.strip() for field in next(rows, [])]
+            if not header or not all(header) or len(set(header)) != len(header):
+                raise ValueError('Missing or duplicate CSV column')
+            records = 0
+            for row in rows:
+                if not row:
+                    continue
+                if len(row) != len(header) or not any(field.strip() for field in row):
+                    raise ValueError('Invalid CSV record')
+                records += 1
+            if not records:
+                raise ValueError('Missing CSV records')
+        else:
+            raise HTTPException(422, 'Only CSV and JSON files are supported.')
+    except (ValueError, csv.Error, RecursionError) as exc:
+        raise HTTPException(422, 'The CSV or JSON file content is invalid.') from exc
+    return text
+
+@app.post('/api/create-issue')
 async def create_issue(
     request: Request,
-    contactName: str = Form(...),
-    contactEmail: str = Form(...),
-    fileName: str = Form(...),
-    paper: str = Form(...),
-    url: str = Form(...),
-    words: int = Form(...),
-    datasetFile: UploadFile = File(...)
+    contactName: str = Form(..., min_length=1, max_length=200),
+    contactEmail: str = Form(..., max_length=254),
+    fileName: str = Form(..., min_length=1, max_length=200),
+    paper: str = Form(..., min_length=1, max_length=2000),
+    url: str = Form(..., max_length=2000),
+    words: int = Form(..., gt=0),
+    datasetFile: UploadFile = File(...),
 ):
-    gh_url = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/issues"
-    headers = {
-        "Authorization": f"token {GITHUB_TOKEN}",
-        "Accept": "application/vnd.github.v3+json"
-    }
-    contents = await datasetFile.read()
-
+    owner, repo, token = (os.getenv(x) for x in ('GITHUB_OWNER', 'GITHUB_REPO', 'GITHUB_TOKEN'))
+    if not all((owner, repo, token)):
+        raise HTTPException(503, 'Dataset proposals are not configured.')
+    if not all(x.strip() for x in (contactName, fileName, paper)):
+        raise HTTPException(422, 'Complete the required fields.')
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', contactEmail):
+        raise HTTPException(422, 'The contact email is invalid.')
+    try:
+        paper_url = urlparse(url)
+        valid_url = paper_url.scheme in ('http', 'https') and paper_url.hostname and not re.search(r'\s', url)
+        _ = paper_url.port  # Validate the optional port.
+    except ValueError:
+        valid_url = False
+    if not valid_url:
+        raise HTTPException(422, 'The paper URL must be an HTTP or HTTPS address.')
+    contents = await datasetFile.read(MAX_UPLOAD_BYTES + 1)
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, 'The file exceeds the 1 MB limit.')
+    filename = Path(datasetFile.filename or '').name
+    text = validate_dataset(filename, contents)
     form = await request.form()
     chars = []
-    idx = 0
-    while f"characteristics[{idx}].name" in form:
-        name = form[f"characteristics[{idx}].name"]
-        minv = form.get(f"characteristics[{idx}].min", "")
-        maxv = form.get(f"characteristics[{idx}].max", "")
-        chars.append(f"- {name}: min={minv or 'N/A'}, max={maxv or 'N/A'}")
-        idx += 1
-    # Upload dataset file as a private Gist and get its URL
-    gist_url = None
+    indexes = sorted({int(m.group(1)) for key in form if (m := re.fullmatch(r'characteristics\[(\d+)\]\.name', key))})
+    if len(indexes) > 50:
+        raise HTTPException(422, 'A maximum of 50 characteristics is allowed.')
+    for idx in indexes:
+        name = str(form[f'characteristics[{idx}].name']).strip()
+        if not name or len(name) > 200:
+            raise HTTPException(422, 'Enter a valid name for each characteristic.')
+        low, high = (str(form.get(f'characteristics[{idx}].{key}', '')).strip() for key in ('min', 'max'))
+        try:
+            bounds = [Decimal(x) for x in (low, high) if x]
+            if any(not x.is_finite() for x in bounds) or (low and high and Decimal(low) > Decimal(high)):
+                raise ValueError('Invalid range')
+        except (ValueError, ArithmeticError) as exc:
+            raise HTTPException(422, 'Ranges must contain finite numbers with minimum ≤ maximum.') from exc
+        chars.append(f'- {name}: min={low or "N/A"}, max={high or "N/A"}')
+    headers = {'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'}
     try:
-        gist_payload = {
-            "description": f"Dataset file for {fileName}",
-            "public": False,
-            "files": {
-                datasetFile.filename: {"content": contents.decode('utf-8')}
-            }
-        }
-        async with httpx.AsyncClient() as gist_client:
-            gist_resp = await gist_client.post(
-                "https://api.github.com/gists",
-                headers=headers,
-                json=gist_payload
-            )
-        if gist_resp.status_code < 300:
-            gist_url = gist_resp.json().get("html_url")
-    except Exception:
-        gist_url = None
-    issue_body = (
-        f"**Responsable:** {contactName} ({contactEmail})\n"
-        f"**Dataset:** {fileName}\n"
-        f"**Paper:** {paper}\n"
-        f"**URL:** {url}\n"
-        f"**Número de palabras:** {words}\n\n"
-        + (f"[Descargar archivo]({gist_url})\n" if gist_url else "")
-    )
-    payload = {
-        "title": f"New dataset: {fileName}",
-        "body": issue_body,
-        "labels": ["dataset"],
-        "assignees": []
-    }
-    async with httpx.AsyncClient() as client:
-        response = await client.post(gh_url, headers=headers, json=payload)
-    if response.status_code >= 300:
-        detail = response.json()
-        raise HTTPException(status_code=response.status_code, detail=detail)
-    data = response.json()
-    return IssueResponse(url=data.get("html_url"))
-
-def build_sparql_all(search: SearchRequest) -> str:
-    PREFIXES = """
-        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-        PREFIX emolex: <https://w3id.org/def/emolex#>
-        PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
-        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        PREFIX lime: <http://www.w3.org/ns/lemon/lime#>
-        PREFIX rb: <https://w3id.org/riverbench/schema/metadata#>
-        PREFIX dcterms: <http://purl.org/dc/terms/>
-        """
-    BASE_TRIPLES = f"""
-
-        ?lexicon1 rdf:type lime:Lexicon .
-        ?lexicon1 rdfs:label ?base_label .
-        ?lexicon1 lime:entry ?lexical_entry1 .
-
-        ?annotation1 rdf:type emolex:Annotation .
-        ?annotation1 emolex:affects ?lexical_entry1 .
-        ?annotation1 dcterms:source ?lexicon1 .
-        ?annotation1 rdfs:label ?palabra .
-
-        BIND("BASE_LABEL" AS ?base1) 
-        """
-
-    where = []
-    annotations = []
-    vars = []
-    where_block = []
-    # Filter by selectedBases in same graph via label_base
-
-    for i, b in enumerate(search.selectedBases, start=1):
-        base = b.label
-        text = BASE_TRIPLES.replace("?base_label", f"\"{base}\"")
-        text = text.replace("BASE_LABEL", f"{base}")
-        text = text.replace("1", str(i))
-        where.append(text)
-
-        annotations.append(f"?annotation{i}")
-    # Text matching
-        if search.searchText:
-            op_map = {
-                'startsWith': 'STRSTARTS',
-                'endsWith': 'STRENDS',
-                'contains': 'CONTAINS',
-                'words': 'WORDS',
-                'exact': None
-            }
-            func = op_map.get(search.matchType)
-            if func and func != 'WORDS':
-                where.append(
-                    f'  FILTER({func}( LCASE(STR(?palabra)), LCASE("{search.searchText}") ))'
-                )
-            elif func == 'WORDS':
-                words = list(map(str.strip, search.searchText.split(",")))
-                clause = ", ".join(list(map(lambda w: f'LCASE("{w}")', words)))
-                where.append(f'  FILTER(LCASE(STR(?palabra)) in ({clause}))')
-            else:
-                where.append(
-                    f'  FILTER( LCASE(STR(?palabra)) = LCASE("{search.searchText}") )'
-                )
-
-    # Dynamic filters on annotations
-
-        for df in search.dynamicFilters:
-            # Ensure annotation is of the correct class
-            where.append(f"{{ ?annotation{i} rdf:type {df.characteristic} .")
-            for c in df.constraints:
-                var = f"?{re.sub(r'(?<!^)(?=[A-Z])', '_', df.characteristic.replace('emolex:', '')).lower()}_{c.measure.split(':', 1)[-1]}"
-                where.append(f"  ?annotation{i} {c.measure} {var}{i} .")
-                where.append(f"  FILTER({var}{i} {c.operator} {c.value})")
-                vars.append(f"{var}{i}")
-            where.append(f"}} UNION")
-        if search.dynamicFilters:
-            where[-1] = where[-1][:-6]
-        #where_block.append("\n".join(where)[:-6])
-    where_block = "\n".join(where)
-    bases = list(map(lambda x: x.replace("annotation","base"), annotations))
-    if search.options.includeUris:
-        projection = f'SELECT DISTINCT ?palabra {" ".join(annotations)} {" ".join(bases)} {" ".join(vars)}'
-    else:
-        projection = f'SELECT DISTINCT ?palabra  {" ".join(vars)}'
-    query = f"""{PREFIXES}
-                {projection}
-                WHERE {{
-                        {where_block}
-                }} ORDER BY ?palabra"""
-    return query
-
-
-# Helper to build SPARQL query from SearchRequest
-def build_sparql_any(search: SearchRequest) -> str:
-    PREFIXES = """
-    PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-    PREFIX emolex: <https://w3id.org/def/emolex#>
-    PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
-    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-    PREFIX lime: <http://www.w3.org/ns/lemon/lime#>
-    PREFIX rb: <https://w3id.org/riverbench/schema/metadata#>
-    PREFIX dcterms: <http://purl.org/dc/terms/>
-    """
-    BASE_TRIPLES = """
-    
-    ?lexicon rdf:type lime:Lexicon .
-    ?lexicon rdfs:label ?base .
-    ?lexicon lime:entry ?lexical_entry .
-    
-    ?annotation rdf:type emolex:Annotation .
-    ?annotation emolex:affects ?lexical_entry .
-    ?annotation dcterms:source ?lexicon .
-    ?annotation rdfs:label ?palabra
-    
-    
-    """
-
-    where = [BASE_TRIPLES]
-
-    # Filter by selectedBases in same graph via label_base
-    if search.selectedBases:
-        labels = ", ".join(f"\"{b.label}\"" for b in search.selectedBases)
-        where.append(f"  FILTER(?base IN ({labels}))")
-
-    # Text matching
-    if search.searchText:
-        op_map = {
-            'startsWith': 'STRSTARTS',
-            'endsWith': 'STRENDS',
-            'contains': 'CONTAINS',
-            'words': 'WORDS',
-            'exact': None
-        }
-        func = op_map.get(search.matchType)
-        if func and func != 'WORDS':
-            where.append(
-                f'  FILTER({func}( LCASE(STR(?palabra)), LCASE("{search.searchText}") ))'
-            )
-        elif func == 'WORDS':
-            words = list(map(str.strip, search.searchText.split(",")))
-            clause = ", ".join(list(map(lambda w: f'LCASE("{w}")', words)))
-            where.append(f'  FILTER(LCASE(STR(?palabra)) in ({clause}))')
-        else:
-            where.append(
-                f'  FILTER( LCASE(STR(?palabra)) = LCASE("{search.searchText}") )'
-            )
-
-    # Dynamic filters on annotations
-    vars = []
-    for df in search.dynamicFilters:
-        # Ensure annotation is of the correct class
-
-        where.append(f"{{ ?annotation rdf:type {df.characteristic} .")
-
-        if df.constraints:
-            for c in df.constraints:
-                var = f"?{re.sub(r'(?<!^)(?=[A-Z])', '_', df.characteristic.replace('emolex:', '')).lower()}_{c.measure.split(':', 1)[-1]}"
-                where.append(f"  ?annotation {c.measure} {var} .")
-                if c.operator != "" and c.value != "":
-                    where.append(f"  FILTER({var} {c.operator} {c.value})")
-                vars.append(f"{var}")
-
-        where.append(f"}} UNION")
-    if search.dynamicFilters:
-        where_block = "\n".join(where)[:-6]
-    else:
-        where_block = "\n".join(where)
-    if search.options.includeUris:
-        projection = f'SELECT DISTINCT ?palabra ?base ?annotation ?lexicon {" ".join(vars)}'
-    else:
-        projection = f'SELECT DISTINCT ?palabra ?base  {" ".join(vars)}'
-    query = f"""{PREFIXES}
-            {projection}
-            WHERE {{
-                    {where_block}
-            }} ORDER BY ?palabra"""
-    return query
-
-def combine_words(sparql_json):
-    rows = sparql_json["results"]["bindings"]
-
-    # Agrupar por palabra
-    grouped = defaultdict(list)
-    for row in rows:
-        palabra = row["palabra"]["value"]
-        grouped[palabra].append(row)
-
-    pivoted_bindings = []
-    all_vars = ["palabra"]  # 🔹 empezamos con 'palabra' fijo en primer lugar
-
-    for palabra, values in grouped.items():
-        entry = {
-            "palabra": {"type": "literal", "value": palabra}
-        }
-
-        for v in values:
-            base = v["base"]["value"]
-
-            # dinámicamente añadir las métricas y annotations por base
-            for k, val in v.items():
-                if k in ("palabra", "base"):
-                    continue
-                metric_key = f"{base}_{k}"
-
-                # si es una nueva variable, la añadimos al final de la lista de cabecera
-                if metric_key not in all_vars:
-                    all_vars.append(metric_key)
-
-                entry[metric_key] = val
-
-        pivoted_bindings.append(entry)
-
-    # Construir resultado final en formato SPARQL JSON
-    pivoted_result = {
-        "head": {"vars": all_vars},  # 🔹 mantiene 'palabra' en primer lugar
-        "results": {"bindings": pivoted_bindings}
-    }
-
-    return pivoted_result
-
-def clean_results_join_words(sparql_json):
-    """
-    Dado un resultado SPARQL JSON con columnas base1, base2, ...
-    renombra las columnas usando el nombre literal de la base
-    (por ejemplo base1 = 'Redondo 2005' => arousal_mean1 -> Redondo 2005_arousal_mean)
-    y elimina las columnas baseN del resultado.
-    """
-    head_vars = sparql_json["head"]["vars"]
-    bindings = sparql_json["results"]["bindings"]
-
-    # Detectar las bases (p. ej. base1, base2, ...) y construir un mapa índice -> nombre
-    base_map = {}
-    for var in head_vars:
-        if var.startswith("base"):
-            idx = re.sub(r"\D", "", var)  # extrae el número
-            if idx:
-                for row in bindings:
-                    if var in row:
-                        base_map[idx] = row[var]["value"]
-                        break
-
-    # Crear nuevos bindings y variables renombradas
-    new_bindings = []
-    new_head_vars = []
-
-    for row in bindings:
-        new_row = {}
-        for var, val in row.items():
-            # Saltar las columnas baseN (ya las usamos para renombrar)
-            if var.startswith("base"):
-                continue
-
-            # Buscar si el nombre acaba en un número (annotation1, arousal_mean2, etc.)
-            match = re.match(r"(.+?)(\d+)$", var)
-            if match:
-                base_idx = match.group(2)
-                base_name = base_map.get(base_idx)
-                if base_name:
-                    new_var = f"{base_name}_{match.group(1)}"
-                else:
-                    new_var = var
-            else:
-                new_var = var
-
-            new_row[new_var] = val
-            if new_var not in new_head_vars:
-                new_head_vars.append(new_var)
-
-        new_bindings.append(new_row)
-
-    # Asegurar que 'palabra' va primero
-    if "palabra" in new_head_vars:
-        new_head_vars = ["palabra"] + [v for v in new_head_vars if v != "palabra"]
-
-    # Resultado final en formato SPARQL JSON
-    return {
-        "head": {"vars": new_head_vars},
-        "results": {"bindings": new_bindings}
-    }
-
-
-def round_numeric_values(result, decimals=2):
-    for row in result.get("results", {}).get("bindings", []):
-        for key, value in row.items():
-            val = value.get("value")
-            try:
-                num = float(val)
-                value["value"] = f"{num:.{decimals}f}"
-            except (ValueError, TypeError):
-                pass
-    return result
-@app.post("/api/sparql-query")
-async def sparql_query(search: SearchRequest):
-    # Build the SPARQL query using helper
-    if search.options.criteriaScope == "all":
-        query_str = build_sparql_all(search)
-    else:
-        query_str = build_sparql_any(search)
-
-    print(query_str)
-    # Execute against GraphDB
-    sparql_url = SPARQL_ENDPOINT
-    headers = {
-        "Content-Type": "application/sparql-query",
-        "Accept": "application/sparql-results+json"
-    }
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client:
-        response = await client.post(sparql_url, content=query_str.encode("utf-8"), headers=headers)
-    if response.status_code >= 300:
-        raise HTTPException(status_code=response.status_code, detail=response.text)
-    data = round_numeric_values(response.json())
-    if search.options.groupByBase and search.options.criteriaScope == "any":
-        data = combine_words(data)
-    elif search.options.criteriaScope == "all":
-        data = clean_results_join_words(data)
-    return data
-
-# Para ejecutar: uvicorn main:app --reload --port 3000
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            gist = await client.post('https://api.github.com/gists', headers=headers, json={
+                'description': f'Dataset proposal: {fileName}', 'public': False,
+                'files': {filename: {'content': text}},
+            })
+            if gist.status_code >= 300:
+                raise HTTPException(502, 'Could not save the file. The proposal has not been submitted.')
+            gist_data = gist.json()
+            if not gist_data.get('html_url'):
+                raise HTTPException(502, 'The file storage service did not return an attachment link.')
+            body = (f'**Contact:** {contactName} ({contactEmail})\n'
+                    f'**Dataset:** {fileName}\n**Reference paper:** {paper}\n**URL:** {url}\n'
+                    f'**Number of words:** {words}\n\n'
+                    '**Characteristics and ranges:**\n' + ('\n'.join(chars) or '- Not provided') +
+                    f'\n\n[Download file]({gist_data["html_url"]})\n')
+            issue = await client.post(f'https://api.github.com/repos/{owner}/{repo}/issues', headers=headers,
+                                      json={'title': f'New dataset: {fileName}', 'body': body, 'labels': ['dataset']})
+            if issue.status_code >= 300 or not issue.json().get('html_url'):
+                if gist_data.get('id'):
+                    try:
+                        cleanup = await client.delete(f'https://api.github.com/gists/{gist_data["id"]}', headers=headers)
+                        if cleanup.status_code not in (204, 404):
+                            logger.warning('Attachment cleanup failed for Gist %s (HTTP %s)',
+                                           gist_data['id'], cleanup.status_code)
+                    except httpx.RequestError:
+                        logger.warning('Could not remove attachment after failed proposal')
+                raise HTTPException(502, 'Could not create the proposal. Please try again later.')
+            return {'url': issue.json()['html_url']}
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, 'GitHub took too long. Check whether the proposal was created before submitting again.') from exc
+    except (httpx.RequestError, ValueError, KeyError) as exc:
+        raise HTTPException(502, 'Could not complete the submission to GitHub.') from exc
