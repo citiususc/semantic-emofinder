@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from graph import sync_graph
@@ -79,28 +80,65 @@ def configure():
     write_private(CREDENTIALS, f'DATABRICKS_BASE_URL={url}\nDATABRICKS_ORG_ID={org}\nDATABRICKS_TOKEN={token}\n')
 
 
-def verify():
-    for _ in range(12):
-        try:
-            with urlopen(PUBLIC + 'api/health', timeout=5) as response:
+def probe(url):
+    try:
+        with urlopen(url, timeout=5) as response:
+            if url.endswith('/api/health'):
                 status = json.load(response)
-            with urlopen(PUBLIC, timeout=5) as response:
-                html = response.read()
-            if (status.get('status') == 'ok' and status.get('searchConfigured')
-                    and status.get('assistantConfigured') and b'/emofinder/assets/' in html):
-                print('Frontend and API ready:', PUBLIC)
-                return
-        except (OSError, ValueError):
-            pass
-        time.sleep(2)
-    sys.exit('Public health check failed after deployment. Check the two containers and the reverse proxy.')
+                if not isinstance(status, dict) or status.get('status') != 'ok':
+                    return 'unexpected API health response'
+                missing = [key for key in ('searchConfigured', 'assistantConfigured') if not status.get(key)]
+                if missing:
+                    return 'missing configuration: ' + ', '.join(missing)
+            elif b'/emofinder/assets/' not in response.read():
+                return 'expected /emofinder/assets/ in the frontend HTML'
+    except (TimeoutError, URLError) as error:
+        if isinstance(getattr(error, 'reason', error), TimeoutError):
+            return 'timed out'
+        return f'{type(error).__name__}: {error}'
+    except (OSError, ValueError) as error:
+        return f'{type(error).__name__}: {error}'
+    return None
+
+
+def verify(*, strict=True):
+    local = ('http://127.0.0.1:3000/api/health', 'http://127.0.0.1:5173/')
+    public = (PUBLIC + 'api/health', PUBLIC)
+    failures = []
+    for label, urls, attempts in [('Local', local, 8), ('Public', public, 2)]:
+        for attempt in range(1, attempts + 1):
+            print(f'{label} health check {attempt}/{attempts}', flush=True)
+            errors = [(url, probe(url)) for url in urls]
+            if not any(error for _, error in errors):
+                print(f'{label} API and frontend ready.', flush=True)
+                break
+            for url, error in errors:
+                if error:
+                    print(f'{url} — {error}', file=sys.stderr)
+            if attempt < attempts:
+                time.sleep(2)
+        else:
+            failures.append(label)
+    if failures == ['Public']:
+        if not strict and all(error == 'timed out' for _, error in errors):
+            print('Warning: local checks passed but both public URLs timed out from this host. '
+                  'Verify from another network: ' + PUBLIC, file=sys.stderr)
+            return
+        sys.exit('Local checks passed. The host could not verify the public site. '
+                 'Check external access before redeploying.')
+    if failures:
+        sys.exit('Local checks failed. Check the published ports and container logs.')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Inspect the deployment without making changes')
     parser.add_argument('--configure', action='store_true', help='Replace the local Databricks settings')
+    parser.add_argument('--verify', action='store_true', help='Only test local and public web endpoints')
     args = parser.parse_args()
+    if args.verify:
+        verify()
+        return
     os.umask(0o077)
     os.environ['COMPOSE_REMOVE_ORPHANS'] = 'false'
     lock = os.open(ROOT, os.O_RDONLY)  # Hold through process exit.
@@ -155,7 +193,7 @@ def main():
     sync_graph(ROOT / 'kg/emo-kg.zip', STATE)
     subprocess.run([*compose, 'up', '-d', '--no-deps', '--no-build', '--pull', 'never',
                     '--force-recreate', *services], check=True)
-    verify()
+    verify(strict=False)
 
 
 if __name__ == '__main__':
