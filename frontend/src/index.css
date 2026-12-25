@@ -55,7 +55,7 @@ a:hover { text-decoration: underline; }
   background: var(--bg-page);
 }
 .footer-logos { display: flex; align-items: center; gap: 28px; flex-shrink: 0; }
-.footer-logos img { width: auto; height: 28px; max-width: 84px; object-fit: contain; }
+.footer-logos img { width: auto; height: 40px; max-width: 116px; object-fit: contain; }
 .footer-copy { font-size: 11px; line-height: 20px; color: var(--ink-muted); text-align: center; }
 .footer-copy p { margin: 0; }
 .footer-links { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
@@ -71,6 +71,7 @@ a:hover { text-decoration: underline; }
   .footer-copy { flex-basis: 100%; order: 2; }
   .sparql-page { padding: 24px 18px 40px; }
   .footer-logos { gap: 16px; }
+  .footer-logos img { height: 32px; max-width: 92px; }
 }
 .button-primary { background: var(--action); border-color: var(--action); color: white; }
 .button-primary:hover { background: #255a49; text-decoration: none; }

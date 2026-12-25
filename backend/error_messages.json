@@ -37,5 +37,12 @@
   "The measure is unavailable for this characteristic.": "server.measureUnavailable",
   "No dataset contains all the measures requested in this filter.": "server.noMeasures",
   "The file exceeds the 1 MB limit.": "errors.fileSize",
-  "Enter at least one word in the list.": "errors.words"
+  "Enter at least one word in the list.": "errors.words",
+  "The assistant is not configured.": "server.assistantConfig",
+  "The assistant took too long to respond.": "server.assistantTimeout",
+  "Could not reach the assistant on Databricks.": "server.assistantConnection",
+  "The assistant could not generate a valid query. Try rephrasing.": "server.assistantQuery",
+  "Databricks denied access to the assistant.": "server.assistantAuth",
+  "The model is unavailable on Databricks. Try again later.": "server.assistantUnavailable",
+  "The assistant is busy. Please try again in a minute.": "server.assistantBusy"
 }

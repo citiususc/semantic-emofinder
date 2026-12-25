@@ -216,7 +216,7 @@
       color: var(--ink-primary);
     }
 
-    .assistant-page .demo-badge {
+    .assistant-page .model-badge {
       display: inline-flex;
       align-items: center;
       padding: 2px 8px;
@@ -654,3 +654,7 @@
 .assistant-page .assistant-shell { height: calc(100dvh - var(--assistant-header-height, 84px)); min-height: 0; }
 .assistant-page .thread { min-height: 0; overflow-y: auto; }
 .assistant-page .conversation-bar, .assistant-page .composer, .assistant-page .turn { flex-shrink: 0; }
+
+.assistant-page .table-wrap { max-height: 36vh; overflow: auto; }
+.assistant-page .data-table td { max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
+.assistant-page .notice-box .discreet-btn { margin-left: 12px; }

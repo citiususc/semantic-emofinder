@@ -33,6 +33,22 @@ docker compose up --build
 
 The frontend is served at `http://localhost:5173`. Nginx forwards `/api` to the backend container.
 
+## Update the existing CiTIUS installation
+
+Run on the Docker host with Git, curl, GNU sort, Python 3.11+ and Docker Compose 2.24+. After merging the release into main, use a dedicated checkout. This command works for first installation of the updater and later updates.
+
+```bash
+d="$HOME/emofinder-updater"; (if [ -d "$d/.git" ]; then git -C "$d" pull --ff-only origin main; else git clone --depth 1 -b main https://github.com/citiususc/semantic-emofinder.git "$d"; fi) && python3 "$d/deploy/citius.py"
+```
+
+The updater locates the existing frontend and backend via Compose labels. It expects emofinder-frontend, emofinder-backend and fuseki on the CiTIUS host with the original /home/citius/docker-compose.yml. Run `python3 "$HOME/emofinder-updater/deploy/citius.py" --check` to inspect without deploying. Keep the original Compose files, credentials, networks, port mappings and external proxy in place. The updater builds images for `/emofinder/` and recreates only these two services. Use this updater for future releases because the original Compose files alone may still reference old sources. The deployment sets a limit of 10 inference requests per minute per backend worker by default. Override it with ASSISTANT_PER_MINUTE in the backend environment. Set billing limits in Databricks separately.
+
+The source of truth for Apache Jena is `kg/emo-kg.zip`. Rebuild and commit it when changing data or mappings. The updater checks the uncompressed N-Triples SHA-256 and live triple count. With a new archive or missing marker it compares sorted unique N-Triples against the current default graph. The first comparison needs several GB of temporary storage. A different RDF serialization can trigger a reload. To force a full comparison after external edits with unchanged counts, run with `--check` and remove the local graph.json marker before deploying if necessary.
+
+Changes use Graph Store PUT to `http://127.0.0.1:3030/emofinder/data?default` on an existing transactional Fuseki dataset. This replaces all default graph data, including manual edits. It does not modify named graphs or restart Fuseki. The updater checks the count and attempts to restore the previous export on a count mismatch. Provide the Fuseki admin password if prompted. FUSEKI_USER and FUSEKI_PASSWORD are optional environment settings. The command stops on errors. The graph and container changes are separate operations and there is no automatic application rollback.
+
+When prompted, enter the Databricks gateway URL, organization ID and token on the server. They are stored outside the checkout in `~/.config/emofinder/databricks.env` with owner-only permissions. Use `--configure` to rotate them. The public check verifies that HTML loads and the API reports search and assistant configuration. It does not test the token or trigger inference. If that check fails, the new containers remain in place. Check their logs and proxy settings.
+
 ## Languages and API conventions
 
 English is the default interface language. The navigation bar lets users switch between English and Spanish; the choice is saved locally. Switching languages preserves the current search and translates controls, characteristic names, result headings, CSV headings and application errors. Number formatting follows the selected language; CSV measurements retain their original precision.
@@ -45,7 +61,9 @@ Interface translations live in `frontend/src/locales/en.json` and `es.json`. The
 
 The finder opens at `#finder`. The three starter searches apply editable filters and run against the configured graph. Reset search clears the active results and restores the examples. The project page at `#about` explains the controls, measurement scales, filtering and exports, and links to the full ZIP. Dataset proposals and the advanced SPARQL console are available at `#databases` and `#sparql`.
 
-The `#assistant` tab preserves the bilingual design prototype. It displays illustrative responses to prepared prompts and one follow-up. It does not send chat messages to the graph or to a language model.
+The `#assistant` tab uses Qwen 3.5 122B A10B via Databricks Responses. Set `DATABRICKS_BASE_URL` (HTTPS gateway ending in `/ai-gateway/mlflow/v1`), `DATABRICKS_TOKEN` and, if required, `DATABRICKS_ORG_ID` in `backend/.env` and restart the API. Keep credentials server-side. The other tabs work without Databricks.
+
+`POST /api/assistant` sends the question, catalogue and up to eight previous questions and plans to Databricks. The browser keeps the conversation in memory. Graph results stay out of the model context. Only validated SELECT (up to 1,000 rows) and ASK queries run against the configured graph. Review the generated query before using the data. Restrict access and set usage limits before enabling paid inference on a public server.
 
 ## Search rules
 
