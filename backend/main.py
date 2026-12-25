@@ -1,10 +1,12 @@
 """HTTP API for the catalogue, word finder and dataset proposals."""
+from collections import deque
 import csv
 import io
 import json
 import logging
 import os
 import re
+import time
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlparse
@@ -18,6 +20,7 @@ from starlette.responses import Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.exceptions import RequestValidationError
 
+from assistant import Conversation, generate_plan
 from search import CATALOG, SearchRequest, build_sparql, format_results
 from errors import http_error, validation_error
 
@@ -42,6 +45,7 @@ def catalog():
 @app.get('/api/health')
 def health():
     return {'status': 'ok', 'searchConfigured': bool(SPARQL_ENDPOINT),
+            'assistantConfigured': bool(os.getenv('DATABRICKS_TOKEN') and os.getenv('DATABRICKS_BASE_URL', '').startswith('https://')),
             'uploadsConfigured': all(os.getenv(x) for x in ('GITHUB_OWNER', 'GITHUB_REPO', 'GITHUB_TOKEN'))}
 
 async def execute_query(query: str):
@@ -70,7 +74,7 @@ async def sparql_query(search: SearchRequest):
         logger.exception('Invalid SPARQL result')
         raise HTTPException(502, 'The graph returned an invalid response.') from exc
 
-def validate_console_query(query: str):
+def validate_console_query(query: str, *, assistant=False):
     if not query.strip() or len(query) > 20_000:
         raise HTTPException(422, 'Enter a query of up to 20,000 characters.')
     try:
@@ -82,6 +86,9 @@ def validate_console_query(query: str):
     def forbidden(node):
         if getattr(node, 'name', None) in ('ServiceGraphPattern', 'DatasetClause'):
             return True
+        if assistant and (getattr(node, 'name', None) in ('GraphGraphPattern', 'Function', 'FunctionCall')
+                          or (getattr(node, 'name', None) == 'PathElt' and node.get('mod') in ('*', '+'))):
+            return True
         if isinstance(node, dict):
             return any(forbidden(v) for v in node.values())
         if isinstance(node, (list, tuple)) or hasattr(node, 'as_list'):
@@ -91,8 +98,47 @@ def validate_console_query(query: str):
         raise HTTPException(422, 'SERVICE and FROM are not allowed in this console.')
     if parsed[1].name == 'SelectQuery':
         limits = parsed[1]['limitoffset'] if 'limitoffset' in parsed[1] else {}
-        if 'limit' not in limits or int(limits['limit']) > 1000:
+        if 'limit' not in limits or int(limits['limit']) > 1000 or (assistant and not int(limits['limit'])):
             raise HTTPException(422, 'SELECT queries must include a LIMIT of up to 1000 results.')
+
+# Each API worker has one shared inference budget, including direct requests
+# to the published backend port. The production overlay supplies the limit.
+ASSISTANT_PER_MINUTE = int(os.getenv('ASSISTANT_PER_MINUTE', '0'))
+assistant_requests = deque()
+
+
+@app.post('/api/assistant')
+async def ask_assistant(chat: Conversation):
+    if ASSISTANT_PER_MINUTE > 0:
+        now = time.monotonic()
+        while assistant_requests and assistant_requests[0] <= now - 60:
+            assistant_requests.popleft()
+        if len(assistant_requests) >= ASSISTANT_PER_MINUTE:
+            raise HTTPException(429, 'The assistant is busy. Please try again in a minute.')
+        assistant_requests.append(now)
+    plan = await generate_plan(chat)
+    if not plan.sparql:
+        return {'plan': plan}
+    try:
+        validate_console_query(plan.sparql, assistant=True)
+    except HTTPException as exc:
+        raise HTTPException(502, 'The assistant could not generate a valid query. Try rephrasing.') from exc
+    response = await execute_query(plan.sparql)
+    try:
+        data = response.json()
+        if isinstance(data.get('boolean'), bool):
+            return {'plan': plan, 'boolean': data['boolean']}
+        columns = data['head']['vars']
+        rows = data['results']['bindings']
+        if not (isinstance(columns, list) and all(isinstance(k, str) for k in columns)
+                and isinstance(rows, list) and len(rows) <= 1000
+                and all(isinstance(row, dict) and all(isinstance(cell['value'], str)
+                        and isinstance(cell.get('datatype', ''), str) for cell in row.values()) for row in rows)):
+            raise ValueError
+        return {'plan': plan, 'columns': columns, 'rows': rows}
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise HTTPException(502, 'The graph returned an invalid response.') from exc
+
 
 @app.api_route('/api/sparql', methods=['GET', 'POST'])
 async def sparql_console(request: Request):

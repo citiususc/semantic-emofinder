@@ -34,6 +34,12 @@ export default function Finder() {
   const [catalogError, setCatalogError] = useState('');
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedBases, setSelectedBases] = useState<string[]>([]);
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const visibleBases = selectedOnly ? bases.filter(base => selectedBases.includes(base.id)) : bases;
+  function changeSelection(ids: string[]) {
+    setSelectedBases(ids);
+    if (!ids.length) setSelectedOnly(false);
+  }
   const [matchType, setMatchType] = useState('startsWith');
   const [searchText, setSearchText] = useState('');
   const [filters, setFilters] = useState<Filter[]>([]);
@@ -212,7 +218,7 @@ export default function Finder() {
   function resetSearch() {
     requestController.current?.abort(); exportController.current?.abort();
     cache.current?.dispose(); cache.current = null;
-    setSearchText(''); setSelectedBases([]); setFilters([]); setMatchType('startsWith');
+    setSearchText(''); changeSelection([]); setFilters([]); setMatchType('startsWith');
     setCriteriaScope('any'); setFiltersMatch('all'); setGroupByBase(true); setIncludeUris(false);
     setSubmitted(null); setResult(null); setError(''); setIsLoading(false);
     setPageSize(50);
@@ -228,7 +234,7 @@ export default function Finder() {
       options: { criteriaScope: 'any', filtersMatch: 'all', groupByBase: true, includeUris: false },
       pageSize,
     };
-    setSelectedBases(ids); setMatchType(match); setSearchText(text); setFilters(example.dynamicFilters);
+    setSelectedOnly(false); changeSelection(ids); setMatchType(match); setSearchText(text); setFilters(example.dynamicFilters);
     setCriteriaScope('any'); setFiltersMatch('all'); setGroupByBase(true); setIncludeUris(false);
     requestAnimationFrame(() => {
       const first = datasetList.current?.querySelector<HTMLElement>('.is-selected');
@@ -320,20 +326,28 @@ export default function Finder() {
           <div className="disclosure-panel">
             <p className="panel-hint">{t('finder.chooseBases')}</p>
             <div className="base-tools">
-              <button type="button" className="reset-link" disabled={!bases.length} onClick={() => setSelectedBases(selectedBases.length === bases.length ? [] : bases.map(base => base.id))}>
+              <button type="button" className="reset-link" disabled={!bases.length} onClick={() => changeSelection(selectedBases.length === bases.length ? [] : bases.map(base => base.id))}>
                 {t(selectedBases.length === bases.length && bases.length ? 'bases.deselectAll' : 'bases.selectAll')}
               </button>
               <button type="button" className="reset-link" disabled={!bases.length} aria-expanded={showBaseDetails} aria-controls="dataset-list"
                 onClick={() => setShowBaseDetails(!showBaseDetails)}>{t(showBaseDetails ? 'bases.hideCharacteristics' : 'bases.showCharacteristics')}</button>
             </div>
+            <label className="selected-only">
+              <input type="checkbox" checked={selectedOnly} disabled={!selectedBases.length}
+                aria-controls="dataset-list" onChange={event => {
+                  setSelectedOnly(event.target.checked);
+                  datasetList.current?.scrollTo(0, 0);
+                }} />
+              {t('bases.selectedOnly')}
+            </label>
             {catalogLoading && <p role="status" className="panel-hint">{t('bases.loading')}</p>}
             {catalogError && <p role="alert" className="error-message">{errorText(catalogError)} <button type="button" className="reset-link" onClick={() => setCatalogAttempt(attempt => attempt + 1)}>{t('common.retry')}</button></p>}
             <ul ref={datasetList} id="dataset-list" className="dataset-list" aria-label={t('bases.title')}>
-              {bases.map(base => <li key={base.id} className={'dataset-row' + (selectedBases.includes(base.id) ? ' is-selected' : '')}>
+              {visibleBases.map(base => <li key={base.id} className={'dataset-row' + (selectedBases.includes(base.id) ? ' is-selected' : '')}>
                 <button type="button" className={'dataset-selection' + (!showBaseDetails ? ' without-characteristics' : '')}
                   aria-pressed={selectedBases.includes(base.id)} aria-label={base.label}
                   aria-describedby={showBaseDetails ? 'dataset-characteristics-' + base.id : undefined}
-                  onClick={() => setSelectedBases(prev => prev.includes(base.id) ? prev.filter(id => id !== base.id) : [...prev, base.id])}>
+                  onClick={() => changeSelection(selectedBases.includes(base.id) ? selectedBases.filter(id => id !== base.id) : [...selectedBases, base.id])}>
                   <span className="dataset-name">{base.label}</span>
                   <span id={'dataset-characteristics-' + base.id} className="dataset-characteristics" hidden={!showBaseDetails}>
                     {base.variables.map((variable, index) => <span key={variable.variable_class}
