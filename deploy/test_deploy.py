@@ -86,9 +86,21 @@ class DeploymentTests(unittest.TestCase):
         def probe(url):
             return 'timed out' if url.startswith('https:') else None
         with patch.object(citius, 'probe', side_effect=probe), patch.object(citius.time, 'sleep'):
+            citius.verify(strict=False)
             with self.assertRaisesRegex(SystemExit, 'Local checks passed'):
                 citius.verify()
 
     def test_probe_reports_cause(self):
         with patch.object(citius, 'urlopen', side_effect=TimeoutError('timed out')):
             self.assertIn('timed out', citius.probe(citius.PUBLIC))
+
+    def test_public_http_error_still_fails_deployment(self):
+        def probe(url):
+            return 'HTTP 502' if url.startswith('https:') else None
+        with patch.object(citius, 'probe', side_effect=probe), patch.object(citius.time, 'sleep'):
+            with self.assertRaises(SystemExit):
+                citius.verify(strict=False)
+
+    def test_wrapped_timeout(self):
+        with patch.object(citius, 'urlopen', side_effect=citius.URLError(TimeoutError())):
+            self.assertEqual(citius.probe(citius.PUBLIC), 'timed out')

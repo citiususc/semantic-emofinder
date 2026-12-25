@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from graph import sync_graph
@@ -91,12 +92,16 @@ def probe(url):
                     return 'missing configuration: ' + ', '.join(missing)
             elif b'/emofinder/assets/' not in response.read():
                 return 'expected /emofinder/assets/ in the frontend HTML'
+    except (TimeoutError, URLError) as error:
+        if isinstance(getattr(error, 'reason', error), TimeoutError):
+            return 'timed out'
+        return f'{type(error).__name__}: {error}'
     except (OSError, ValueError) as error:
         return f'{type(error).__name__}: {error}'
     return None
 
 
-def verify():
+def verify(*, strict=True):
     local = ('http://127.0.0.1:3000/api/health', 'http://127.0.0.1:5173/')
     public = (PUBLIC + 'api/health', PUBLIC)
     failures = []
@@ -115,6 +120,10 @@ def verify():
         else:
             failures.append(label)
     if failures == ['Public']:
+        if not strict and all(error == 'timed out' for _, error in errors):
+            print('Warning: local checks passed but both public URLs timed out from this host. '
+                  'Verify from another network: ' + PUBLIC, file=sys.stderr)
+            return
         sys.exit('Local checks passed. The host could not verify the public site. '
                  'Check external access before redeploying.')
     if failures:
@@ -184,7 +193,7 @@ def main():
     sync_graph(ROOT / 'kg/emo-kg.zip', STATE)
     subprocess.run([*compose, 'up', '-d', '--no-deps', '--no-build', '--pull', 'never',
                     '--force-recreate', *services], check=True)
-    verify()
+    verify(strict=False)
 
 
 if __name__ == '__main__':
